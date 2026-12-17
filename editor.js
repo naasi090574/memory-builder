@@ -44,6 +44,7 @@ function place(el,o){
 function draw(){
  scene.replaceChildren()
  for(let o of g.items){
+ if(!playing&&o.editorHidden)continue
  let t=o.type,control=Object.hasOwn(controls,t)
  if(t==='card'&&!cards().includes(o))continue
  let el=document.createElement('div'),face=document.createElement('div')
@@ -57,7 +58,8 @@ function draw(){
  else if(control){face.classList.add('control');if(t==='start')face.classList.add('start');face.textContent=controls[t]}
  place(el,o)
  if(playing){setup(el,o);continue}
- if(o===current()){el.classList.add('selected');el.insertAdjacentHTML('beforeend','<b class="handle"></b>')}
+ if(o===current()){el.classList.add('selected');if(!o.locked)el.insertAdjacentHTML('beforeend','<b class="handle"></b>')}
+ if(o.locked){el.style.cursor='default';el.onclick=()=>choose(o);continue}
  el.onpointerdown=e=>{
  e.preventDefault();let before=structuredClone(g),x=o.x,y=o.y,w=o.w,scale=960/scene.clientWidth,size=e.target.matches('.handle'),dist=ev=>Math.hypot((ev.clientX-scene.getBoundingClientRect().left)*scale-x,(ev.clientY-scene.getBoundingClientRect().top)*scale-y),initial=dist(e)
  sel=o.id;el.setPointerCapture(e.pointerId)
@@ -70,7 +72,8 @@ function draw(){
  }
  }
 }
-function focusItem(){opened.add('Свойства');panel.scrollTop=0}
+let revealLayer=false
+function focusItem(){opened.add('Свойства');revealLayer=opened.has('Слои');if(!revealLayer)panel.scrollTop=0}
 function choose(o){sel=o.id;focusItem();render()}
 const btn=(label,fn,cls='')=>'<button class="'+cls+'" data-act="'+(actions.push(fn)-1)+'">'+label+'</button>'
 const row=(...a)=>'<div class="row">'+a.join('')+'</div>'
@@ -92,7 +95,75 @@ function removeItem(){
  change(()=>{g.items.splice(g.items.indexOf(o),1);g.count=Math.min(g.count,list('card').length);repair();sel=null})
 }
 function duplicate(){change(()=>{let o={...current(),id:id(),x:fit(current().x+25,0,960)};g.items.push(o);if(o.type==='card')g.count=list('card').length;sel=o.id})}
-function layer(step){change(()=>{let o=current(),i=g.items.indexOf(o);list(o.type).forEach((item,n)=>item.order=n+1);g.items.splice(i,1);g.items.splice(fit(i+step,0,g.items.length),0,o)})}
+function moveLayer(o,to){
+ const from=g.items.indexOf(o)
+ to=fit(to,0,g.items.length-1)
+ if(from===to)return
+ change(()=>{
+  sel=o.id
+  revealLayer=true
+  // Keep the logical card and reward numbers independent of paint order.
+  list(o.type).forEach((item,n)=>item.order=n+1)
+  g.items.splice(from,1)
+  g.items.splice(to,0,o)
+ })
+}
+function layerTools(o){
+ const i=g.items.indexOf(o),last=g.items.length-1
+ return [[0,'На задний план','⤓'],[i-1,'Опустить на один слой','↓'],[i+1,'Поднять на один слой','↑'],[last,'На передний план','⤒']].map(([to,title,icon])=>
+ '<button title="'+title+'" aria-label="'+title+'" '+(to===i||to<0||to>last?'disabled':'')+' data-act="'+(actions.push(()=>moveLayer(o,to))-1)+'">'+icon+'</button>').join('')
+}
+function layerRow(o){
+ const name=o.layerName||kinds[o.type]+' '+(list(o.type).indexOf(o)+1)
+ const icon=(title,d,fn)=>'<button title="'+title+'" aria-label="'+title+'" data-act="'+(actions.push(fn)-1)+'"><svg viewBox="0 0 24 24"><path d="'+d+'"/></svg></button>'
+ const toggle=key=>()=>change(()=>o[key]=!o[key])
+ return '<div class="layerRow'+(o===current()?' chosen':'')+'" data-index="'+g.items.indexOf(o)+'">'+
+ '<span class="grip" title="Перетащить слой">⠿</span>'+
+ '<button class="layerName" title="'+esc(name)+'" data-act="'+(actions.push(()=>choose(o))-1)+'">'+esc(name)+'</button>'+
+ icon('Переименовать','M4 16L16 4L20 8L8 20H4ZM13 7L17 11',()=>{
+  const value=prompt('Название слоя',name)
+  if(value!==null)change(()=>o.layerName=value.trim())
+ })+
+ icon(o.editorHidden?'Показать в редакторе':'Скрыть в редакторе','M2 12Q12 -3 22 12Q12 27 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0'+(o.editorHidden?'M3 3L21 21':''),toggle('editorHidden'))+
+ icon(o.locked?'Разблокировать':'Заблокировать перемещение','M5 10H19V21H5ZM8 10V7a4 4 0 0 1 8 0'+(o.locked?'V10M12 14V17':''),toggle('locked'))+'</div>'
+}
+panel.addEventListener('pointerdown',e=>{
+ const grip=e.target.closest('.grip,.layerName')
+ if(!grip||e.button!==0||!e.isPrimary||(e.pointerType!=='mouse'&&!grip.matches('.grip')))return
+ const row=grip.parentElement,o=g.items[+row.dataset.index]
+ let over,above,frame,y=e.clientY,x=e.clientX
+ grip.setPointerCapture(e.pointerId)
+ function paint(){
+  const rect=panel.getBoundingClientRect()
+  if(y<rect.top+32)panel.scrollTop-=7
+  if(y>rect.bottom-32)panel.scrollTop+=7
+  mark(x,y)
+  frame=requestAnimationFrame(paint)
+ }
+ function mark(x,y){
+  over?.classList.remove('before','after')
+  over=document.elementFromPoint(x,y)?.closest('.layerRow')
+  if(over){
+   above=y<over.getBoundingClientRect().top+over.offsetHeight/2
+   over.classList.add(above?'before':'after')
+  }
+ }
+ grip.onpointermove=v=>{
+  x=v.clientX;y=v.clientY
+  if(!frame&&Math.abs(y-e.clientY)>4){row.classList.add('moving');paint()}
+ }
+ grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=v=>{
+  grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=grip.onpointermove=null
+  if(!frame)return
+  cancelAnimationFrame(frame)
+  mark(v.clientX,v.clientY)
+  row.classList.remove('moving')
+  over?.classList.remove('before','after')
+  if(v.type!=='pointerup'||!over)return
+  const slot=+over.dataset.index+Number(above)
+  moveLayer(o,slot-Number(+row.dataset.index<slot))
+ }
+})
 function properties(o){
  let t=o.type
  return group(0,'Свойства','<h3>'+kinds[t]+'</h3>'+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,2400)+field('Поворот, °',o,'angle',null,-360,360)+field('Непрозрачность, %',o,'a',null,0,100)+
@@ -126,10 +197,12 @@ function render(){
  group(5,'Звук',field('Без звука',g,'mute')+field('Громкость, %',g,'volume',null,0,100)+sounds.map((s,i)=>row(btn((g.audio[i]?'✓ ':'＋ ')+s,()=>soundUpload(i)),g.audio[i]?btn('Сброс',()=>change(()=>delete g.audio[i])):'')).join(''))+
  group(6,'Финал',thumbs(list('final'))+row(add('final'),btn('＋ Гирлянда',()=>change(()=>g.items.push(object('final',lights,480,150,380,.25)))))+field('Финальный декор',g,'fx')+field('Мерцание',g,'twinkle')+field('Радость персонажей',g,'joy')+field('Праздничный звук',g,'festive')+field('Частицы',g,'rain',['Нет','Снег','Конфетти']))+
  group(7,'Кнопки',Object.keys(controls).map(t=>row(btn(kinds[t],()=>list(t).length?choose(list(t)[0]):change(()=>g.items.push(object(t,'',480,480,t==='start'?165:46,t==='start'?.3:1)))),btn('Загрузить',()=>upload(t,list(t)[0])))).join(''))+
- group(8,'Слои',g.items.slice().reverse().map(v=>row(btn(kinds[v.type]+' '+(list(v.type).indexOf(v)+1),()=>choose(v),v===o?'active':''))).join(''))
+ group(8,'Слои',g.items.slice().reverse().map(layerRow).join(''))
  panel.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{let key=d.firstChild.textContent;if(d.isConnected)opened[d.open?'add':'delete'](key)})
  panel.scrollTop=scroll
- $('#tools').innerHTML=o?btn('↓ Ниже',()=>layer(-1))+btn('↑ Выше',()=>layer(1))+btn('Дублировать',duplicate)+btn('Удалить',removeItem,'danger'):'<small>Выберите объект на сцене для редактирования</small>'
+ if(revealLayer&&opened.has('Слои')&&o)panel.querySelector('.chosen')?.scrollIntoView({block:'nearest'})
+ revealLayer=false
+ $('#tools').innerHTML=o?layerTools(o)+btn('Дублировать',duplicate)+btn('Удалить',removeItem,'danger'):'<small>Выберите объект на сцене для редактирования</small>'
  draw()
 }
 for(let root of [panel,$('#tools')])root.onclick=e=>{let b=e.target.closest('[data-act]');if(b)actions[b.dataset.act]()}

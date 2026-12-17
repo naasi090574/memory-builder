@@ -168,11 +168,14 @@ async function init(){
  if(gameKey){
  document.body.className='play';scene.textContent='Загрузка…'
  try{
- g=await rpc('read',{k:gameKey})
+ g=await loadPublished(gameKey)
  if(!g){scene.textContent='Игра снята с публикации';return}
  await prepareFonts()
  document.title=g.name;muted=g.mute;play()
- }catch{scene.textContent='Не удалось открыть игру. Проверьте ссылку и подключение.'}
+ }catch{
+  scene.textContent='Не удалось открыть игру. '
+  action('Повторить загрузку',()=>location.reload(),scene)
+ }
  return
  }
  let req=indexedDB.open('memory-builder',1)

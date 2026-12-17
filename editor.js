@@ -23,10 +23,16 @@ function transaction(method,arg){
 }
 function save(){
  doc.game=g;doc.time=Date.now();$('#status').textContent='Сохранение…'
- return transaction('put',doc).then(()=>$('#status').textContent='✓  Сохранено').catch(()=>alert('Не удалось сохранить игру. Проверьте свободное место.'))
+ const d=doc
+ return persist(d).then(()=>{if(doc===d)$('#status').textContent=d.cloud?'✓ Сохранено на устройстве':'✓  Сохранено'}).catch(()=>alert('Не удалось сохранить игру. Проверьте свободное место.'))
 }
-function use(d){doc=d;g=d.game;sel=null;round=0;past=[];future=[];localStorage.memoryLast=d.id;modal.close();render();save()}
-function create(game){use({game,id:id(),secret:id(),live:false})}
+function use(d){
+ doc=d;g=d.game;sel=null;round=0;past=[];future=[]
+ if(!d.cloud)localStorage.memoryLast=d.id
+ $('#status').textContent=d.cloud?(d.dirty?'Сохранено на устройстве':'✓ В облаке'):'✓  Сохранено'
+ modal.close();render()
+}
+function create(game){use({game,id:id(),secret:id(),live:false,cloud:!!owner});save()}
 function change(fn,before=structuredClone(g)){past.push(before);if(past.length>45)past.shift();future=[];fn();render();save()}
 function historyStep(a,b){if(a.length&&!playing){b.push(g);g=a.pop();render();save()}}
 $('#undo').onclick=()=>historyStep(past,future)
@@ -204,7 +210,7 @@ const row=(...a)=>'<div class="row">'+a.join('')+'</div>'
 function field(name,obj,key,options,min=0,max=9999,after=()=>{}){
  let value=obj[key],idx=fields.push(e=>change(()=>{obj[key]=options?e.value:typeof value==='boolean'?e.checked:fit(Math.round(+e.value),min,max);after()}))-1
  let attr=' data-f="'+idx+'" aria-label="'+esc(name)+'"'
- return '<label>'+esc(name)+(options?'<select'+attr+'>'+Object.entries(options).map(([v,n])=>'<option value="'+esc(v)+'" '+(v==value?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input'+attr+(typeof value==='boolean'?' type="checkbox" '+(value?'checked':''):' type="number" min="'+min+'" max="'+max+'" value="'+value+'"')+'>')+'</label>'
+ return '<label>'+esc(name)+(options?'<select'+attr+'>'+Object.entries(options).map(([v,n])=>'<option value="'+esc(v)+'" '+(v==value?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input'+attr+(typeof value==='boolean'?' type="checkbox" '+(value?'checked':''):' type="number" min="'+min+'" max="'+max+'" value="'+esc(value)+'"')+'>')+'</label>'
 }
 const icons=['M5 19L19 5M14 5L19 10M5 19L6 15L9 18Z','M3 4H21V20H3ZM3 17L9 11L13 15L16 12L21 17M15 8h1','M7 6H21V20H7ZM3 15V2H16','M4 10A8 8 0 1 1 6 18M4 4V10H10M12 8V13L15 15','M7 3H17V9Q17 16 12 16Q7 16 7 9ZM7 5H3Q3 12 7 12M17 5H21Q21 12 17 12M12 16V21M8 21H16','M9 17V5L20 3V15M9 17a3 3 0 1 1-3-3H9M20 15a3 3 0 1 1-3-3H20','M3 21L8 7L17 16ZM14 9L20 3M17 11L22 10M12 6L13 2','M4 3L20 12L13 14L10 21Z','M2 7L12 2L22 7L12 12ZM2 12L12 17L22 12M2 17L12 22L22 17']
 function group(i,name,body){return '<details '+(opened.has(name)?'open':'')+'><summary><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+name+'</summary>'+body+'</details>'}
@@ -481,39 +487,6 @@ function action(text,fn,parent=modal,cls=''){
  let b=document.createElement('button');b.textContent=text;b.className=cls;parent.append(b)
  b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){alert(e.message)}finally{b.disabled=false}}
 }
-$('#library').onclick=async()=>{
- let docs=await transaction('getAll');show('Мои игры')
- action('＋ Новая игра',()=>{
- let game=fresh()
- game.name='Новая игра'
- game.items=game.items.filter(o=>o.type==='card'||Object.hasOwn(controls,o.type))
- game.rounds=[{seq:game.rounds[0].seq,reward:''}]
- game.rain='0'
- create(game)
- },modal,'primary')
- action('＋ Лесная прогулка',()=>create(fresh()))
- for(let d of docs.sort((a,b)=>b.time-a.time)){
- let div=document.createElement('div');modal.append(div);div.innerHTML='<h3>'+esc(d.game.name)+(d.live?' • опубликована':'')+'</h3><div class="row"></div>'
- let row=div.lastChild
- action('Редактировать',()=>use(d),row)
- action('Дублировать',()=>{d.game.name+=' — копия';create(d.game)},row)
- action('Удалить',async()=>{
- if(!confirm('Удалить игру'+(d.live?' и снять с публикации':'')+'?'))return
- if(d.live)await write(d,null)
- await transaction('delete',d.id)
- if(doc.id===d.id){let other=docs.find(v=>v!==d);if(other)use(other);else create(fresh())}
- $('#library').click()
- },row,'danger')
- }
-}
-async function rpc(method,args){
- let body=JSON.stringify(args)
- if(new Blob([body]).size>23900000)throw Error('Размер публикации превышает 24 МБ. Уменьшите изображения или аудио.')
- let res=await fetch('https://vbvxtuujbcmplsfnubvb.supabase.co/rest/v1/rpc/memory_'+method,{method:'POST',headers:{apikey:'sb_publishable_WGvRjCvPtYjtKRBks6jRpg_KotiQsBD','Content-Type':'application/json'},body})
- if(!res.ok)throw Error('Ошибка сервера '+res.status)
- return res.json()
-}
-async function write(d,payload){if(!await rpc('write',{k:d.id,secret:d.secret,payload}))throw Error('Не удалось изменить публикацию')}
 $('#publish').onclick=()=>{
  show('Публикация')
  let link='https://naasi090574.github.io/memory-builder/?game='+doc.id
@@ -523,11 +496,35 @@ $('#publish').onclick=()=>{
  action('Копировать',async()=>{input.select();await navigator.clipboard.writeText(value);div.firstChild.textContent=name+' ✓'},div.lastChild)
  }
  let d=doc
- async function sync(live){await write(d,live?d.game:null);d.live=live;await transaction('put',d);if(modal.open&&doc===d)$('#publish').click()}
+ const report=meter(modal)
+ async function sync(live){
+  if(!d.cloud&&localStorage.getItem('memory-copy-'+d.id)&&!confirm('Это местный оригинал. Он может отличаться от облачной версии. Изменить общую публикацию по прежней ссылке?'))return
+  const buttons=modal.querySelectorAll('button')
+  buttons.forEach(b=>b.disabled=true)
+  modal.oncancel=e=>e.preventDefault()
+  try{
+   report(0,'Подготовка')
+   const offset=d.cloud&&d.dirty?84:0
+   if(d.cloud){
+    await flush(d,(n,s)=>report(Math.round(n*offset/100),s))
+    await refreshDrafts()
+    if(d.conflict||drafts.get(d.id)!==d)throw Error(conflictMessage)
+   }
+   await write(d,live?d.game:null,(n,s)=>report(offset+Math.round((97-offset)*n/100),s))
+   d.live=live
+   await persist(d)
+   if(d.cloud)await flush(d)
+   report(100,'Готово')
+   if(modal.open&&doc===d)$('#publish').click()
+  }catch(e){
+   report(0,'Можно повторить попытку. Уже загруженные файлы сохранены')
+   throw e
+  }finally{modal.oncancel=null;buttons.forEach(b=>b.disabled=false)}
+ }
  if(doc.live){
  copy('Ссылка на игру',link);copy('Код для Genially','<iframe src="'+link+'" width="100%" height="100%" style="border:0;background:transparent" allow="autoplay; fullscreen" allowfullscreen></iframe>')
  action('Снять с публикации',()=>sync(false),modal,'danger')
  }
  action(doc.live?'Обновить публикацию':'Опубликовать',()=>sync(true),modal,'primary')
- modal.insertAdjacentHTML('beforeend','<p>Игра доступна всем по ссылке. Черновики и ключ управления хранятся только в этом браузере. Не очищайте данные сайта.</p>')
+ modal.insertAdjacentHTML('beforeend','<p>Игра доступна всем по ссылке. Обновление сохраняет прежний адрес. '+(d.cloud?'Ключ управления сохранён в облачной библиотеке.':'Чтобы сохранить черновик и ключ в облаке, откройте «Мои игры».')+'</p>')
 }

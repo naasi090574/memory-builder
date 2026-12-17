@@ -49,7 +49,7 @@ function draw(){
  let t=o.type,control=Object.hasOwn(controls,t)
  if(t==='card'&&!cards().includes(o))continue
  let el=document.createElement('div'),face=document.createElement('div')
- el.className='obj';el.dataset.key=o.id;el.title=kinds[t];el.append(face);scene.append(el)
+ el.className='obj';el.dataset.key=o.id;el.title=playing?kinds[t]:objectTitle(o);el.append(face);scene.append(el)
  face.className='face'
  if(t==='card'){
  if(o.base==='0')face.classList.add('tile')
@@ -204,7 +204,20 @@ function field(name,obj,key,options,min=0,max=9999,after=()=>{}){
 }
 const icons=['M5 19L19 5M14 5L19 10M5 19L6 15L9 18Z','M3 4H21V20H3ZM3 17L9 11L13 15L16 12L21 17M15 8h1','M7 6H21V20H7ZM3 15V2H16','M4 10A8 8 0 1 1 6 18M4 4V10H10M12 8V13L15 15','M7 3H17V9Q17 16 12 16Q7 16 7 9ZM7 5H3Q3 12 7 12M17 5H21Q21 12 17 12M12 16V21M8 21H16','M9 17V5L20 3V15M9 17a3 3 0 1 1-3-3H9M20 15a3 3 0 1 1-3-3H20','M3 21L8 7L17 16ZM14 9L20 3M17 11L22 10M12 6L13 2','M4 3L20 12L13 14L10 21Z','M2 7L12 2L22 7L12 12ZM2 12L12 17L22 12M2 17L12 22L22 17']
 function group(i,name,body){return '<details '+(opened.has(name)?'open':'')+'><summary><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+name+'</summary>'+body+'</details>'}
-function thumbs(arr){return '<div class="grid">'+arr.map(o=>btn(valid(o.src)?'<img alt="'+kinds[o.type]+'" src="'+esc(o.src)+'">':controls[o.type],e=>choose(o,e),selection.includes(o.id)?'active':'')).join('')+'</div>'}
+function layerTitle(o){
+ return o.layerName||kinds[o.type]+' '+(list(o.type).indexOf(o)+1)
+}
+function objectTitle(o){
+ return o.type==='card'||o.type==='reward'?layerTitle(o):kinds[o.type]
+}
+function thumbs(arr){
+ return '<div class="grid">'+arr.map(o=>{
+  const name=esc(objectTitle(o))
+  const caption=(o.type==='card'||o.type==='reward')?'<span title="'+name+'">'+name+'</span>':''
+  const image=valid(o.src)?'<img title="'+name+'" alt="'+(caption?'':name)+'" src="'+esc(o.src)+'">':controls[o.type]
+  return btn(image+caption,e=>choose(o,e),selection.includes(o.id)?'active':'')
+ }).join('')+'</div>'
+}
 function repair(){
  let a=cards()
  for(let r of g.rounds){r.seq=r.seq.map(k=>a.some(o=>o.id===k)?k:a[0].id);if(!list('reward').some(o=>o.id===r.reward))r.reward=''}
@@ -234,7 +247,7 @@ function layerTools(o){
  '<button title="'+title+'" aria-label="'+title+'" '+(to===i||to<0||to>last?'disabled':'')+' data-act="'+(actions.push(()=>moveLayer(o,to))-1)+'">'+icon+'</button>').join('')
 }
 function layerRow(o){
- const name=o.layerName||kinds[o.type]+' '+(list(o.type).indexOf(o)+1)
+ const name=layerTitle(o)
  const icon=(title,d,fn)=>'<button title="'+title+'" aria-label="'+title+'" data-act="'+(actions.push(fn)-1)+'"><svg viewBox="0 0 24 24"><path d="'+d+'"/></svg></button>'
  const toggle=key=>()=>change(()=>o[key]=!o[key])
  return '<div class="layerRow'+(selection.includes(o.id)?' chosen':'')+'" data-index="'+g.items.indexOf(o)+'">'+
@@ -302,7 +315,7 @@ function backgroundTools(o){
 }
 function properties(o){
  let t=o.type
- return group(0,'Свойства','<h3>'+kinds[t]+'</h3>'+(t==='bg'?backgroundTools(o):'')+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,t==='bg'?Math.max(2400,o.w):2400)+field('Поворот, °',o,'angle',null,-360,360)+field('Непрозрачность, %',o,'a',null,0,100)+
+ return group(0,'Свойства','<h3>'+esc(objectTitle(o))+'</h3>'+(t==='bg'?backgroundTools(o):'')+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,t==='bg'?Math.max(2400,o.w):2400)+field('Поворот, °',o,'angle',null,-360,360)+field('Непрозрачность, %',o,'a',null,0,100)+
  (t==='hero'?field('Анимация',o,'effect',['Нет','Покачивание','Прыжок при успехе']):t==='reward'?field('Появление',o,'effect',['Сразу','Плавно','Увеличение','Блеск','Перелёт']):t==='card'?field('Подложка',o,'base',['Светлая','Прозрачная','Своя'])+row(btn('Загрузить подложку',()=>upload(t,o,true)),btn('Для всех',()=>change(()=>list(t).forEach(c=>Object.assign(c,{base:o.base,back:o.back}))))):'')+
  row(btn('Заменить изображение',()=>upload(t,o)),btn('Готово',()=>{sel=null;render()})))
 }
@@ -311,17 +324,84 @@ function arrange(){
  let m=Math.ceil(a.length/n),gap=Math.min(g.gap,400/n,200/m),w=Math.min(135,(880-gap*(n-1))/n,(396-gap*(m-1))/m)
  a.forEach((o,i)=>Object.assign(o,{x:Math.round(480+(i%n-(n-1)/2)*(w+gap)),y:Math.round((m===1?382:257)+(Math.floor(i/n)-(m-1)/2)*(w+gap)),w:Math.round(w)}))
 }
+function optionContent(o){
+ if(!o)return '<span>Без награды</span>'
+ const name=esc(layerTitle(o))
+ return (valid(o.src)?'<img alt="" src="'+esc(o.src)+'">':'')+'<span title="'+name+'">'+name+'</span>'
+}
+let activePicker
+function closePicker(){
+ if(!activePicker)return
+ activePicker.trigger.setAttribute('aria-expanded','false')
+ activePicker.menu.remove()
+ activePicker=null
+}
+function openPicker(trigger,items,target,key){
+ const same=activePicker?.trigger===trigger
+ closePicker()
+ if(same)return
+ const menu=document.createElement('div')
+ menu.className='roundMenu'
+ menu.role='listbox'
+ menu.setAttribute('aria-label',trigger.getAttribute('aria-label'))
+ activePicker={trigger,menu}
+ trigger.setAttribute('aria-expanded','true')
+ for(const item of items){
+  const option=document.createElement('button'),value=item?.id||''
+  option.role='option'
+  option.setAttribute('aria-selected',String(value===target[key]))
+  option.innerHTML=optionContent(item)
+  option.onclick=()=>{
+   closePicker()
+   if(target[key]!==value)change(()=>target[key]=value)
+   document.getElementById(trigger.id)?.focus({preventScroll:true})
+  }
+  menu.append(option)
+ }
+ document.body.append(menu)
+ const rect=trigger.getBoundingClientRect(),below=innerHeight-rect.bottom
+ const above=below<Math.min(menu.scrollHeight,250)&&rect.top>below
+ menu.style.left=fit(rect.right-menu.offsetWidth,6,innerWidth-menu.offsetWidth-6)+'px'
+ menu.style.maxHeight=Math.min(270,(above?rect.top:below)-10)+'px'
+ menu.style[above?'bottom':'top']=(above?innerHeight-rect.top:rect.bottom)+4+'px'
+ function focusOption(option){
+  option.focus({preventScroll:true})
+  option.scrollIntoView({block:'nearest'})
+ }
+ focusOption(menu.querySelector('[aria-selected=true]')||menu.firstChild)
+ menu.onkeydown=e=>{
+  e.stopPropagation()
+  const next={ArrowDown:e.target.nextElementSibling,ArrowUp:e.target.previousElementSibling,Home:menu.firstChild,End:menu.lastChild}
+  if(e.key==='Escape'||e.key==='Tab'){
+   closePicker();trigger.focus({preventScroll:true})
+  }else if(Object.hasOwn(next,e.key)){
+   e.preventDefault()
+   if(next[e.key])focusOption(next[e.key])
+  }
+ }
+}
+document.addEventListener('pointerdown',e=>{
+ if(activePicker&&!activePicker.menu.contains(e.target)&&!activePicker.trigger.contains(e.target))closePicker()
+})
+panel.addEventListener('scroll',closePicker)
+window.addEventListener('resize',closePicker)
+function imagePicker(label,items,target,key){
+ const selected=items.find(item=>item?.id===target[key])
+ const action=actions.push(e=>openPicker(e.target.closest('button'),items,target,key))-1
+ return '<div class="roundChoice">'+label+'<button id="pick-'+key+'" data-act="'+action+'" aria-haspopup="listbox" aria-expanded="false" aria-label="'+label+' '+esc(selected?layerTitle(selected):'Без награды')+'">'+optionContent(selected)+'</button></div>'
+}
 function rounds(){
  round=Math.min(round,g.rounds.length-1)
- let r=g.rounds[round],a=cards(),seq=r.seq,opt=Object.fromEntries(a.map((o,i)=>[o.id,'Карта '+(i+1)]))
+ let r=g.rounds[round],a=cards(),seq=r.seq
  return row(btn('+ Раунд',()=>change(()=>{round=g.rounds.push({seq:[...seq],reward:''})-1})),g.rounds.length>1?btn('Удалить',()=>change(()=>g.rounds.splice(round,1))):'')+
  '<select style="width:100%" data-round>'+g.rounds.map((_,i)=>'<option '+(round===i?'selected':'')+'>Раунд '+(i+1)+'</option>').join('')+'</select>'+
  row(btn('−',()=>change(()=>{if(seq.length>2)seq.pop()})),'<center>'+seq.length+'</center>',btn('+',()=>change(()=>{if(seq.length<10)seq.push(a[0].id)})),btn('Случайно',()=>change(()=>r.seq=seq.map(()=>a[Math.floor(Math.random()*a.length)].id))))+
- seq.map((k,i)=>field((i+1)+' →',seq,i,opt)).join('')+
- field('Награда',r,'reward',{'':'Без награды',...Object.fromEntries(list('reward').map((o,i)=>[o.id,'Награда '+(i+1)]))})+
+ seq.map((k,i)=>imagePicker((i+1)+' →',a,seq,i)).join('')+
+ imagePicker('Награда',[null,...list('reward')],r,'reward')+
  field('Показ, мс',g,'ms',null,150,30000)+field('Пауза, мс',g,'pause',null,0,30000)+field('Разрешить повтор',g,'replay')
 }
 function render(){
+ closePicker()
  actions=[];fields=[];$('#title').value=g.name;$('#undo').disabled=!past.length;$('#redo').disabled=!future.length
  if(selection[0]!==sel)selectItems(current()?[current()]:[])
  if(selection.length>1)selectItems(selectedItems().filter(o=>!o.locked&&!o.editorHidden&&(o.type!=='card'||cards().includes(o))))

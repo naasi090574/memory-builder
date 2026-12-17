@@ -116,7 +116,7 @@ function setup(el,o){
  if(t==='repeat'&&!g.replay)el.style.display='none'
  if(t!=='card'&&!Object.hasOwn(controls,t))return
  if(t==='card')el.firstChild.style.pointerEvents='none'
- el.classList.add('click');el.role='button';el.tabIndex=0;el.setAttribute('aria-label',kinds[t])
+ el.classList.add('click');el.role='button';el.tabIndex=0;el.setAttribute('aria-label',objectTitle(o))
  el.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();el.click()}}
  el.onclick=()=>{
  if(t==='card')return answer(o,el)

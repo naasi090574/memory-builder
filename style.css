@@ -39,3 +39,15 @@ body.play{display:grid;place-items:center;width:100vw;height:100dvh;background:t
 .caption>span:last-child{position:absolute;inset:0;display:grid;align-content:center;line-height:1.15;overflow-wrap:anywhere;white-space:pre-wrap;paint-order:stroke fill;pointer-events:none}
 .captionSample{outline:2px dashed #7146e5;outline-offset:2px;cursor:move;touch-action:none;pointer-events:auto}
 .captionGrip{position:absolute;transform:translate(-50%,-50%);width:14px;height:14px;background:white;border:2px solid #7146e5;border-radius:4px;touch-action:none;z-index:1}
+.grid button span{display:block;font:11px "Segoe UI",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+aside h3{overflow-wrap:anywhere}
+.roundChoice{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0}
+.roundChoice button,.roundMenu button{display:flex;align-items:center;gap:8px;text-align:left;font-size:13px;padding:5px 8px}
+.roundChoice button{flex:1}
+.roundChoice button:after{content:'⌄';margin-left:auto}
+.roundChoice button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.roundChoice img,.roundMenu img{width:32px;height:32px;object-fit:contain;flex:none}
+.roundMenu{position:fixed;z-index:11000;background:white;width:min(280px,96vw);padding:4px;box-shadow:0 6px 22px #24253d30;border:1px solid #dfe0ea;border-radius:12px;overflow:auto;overscroll-behavior:contain}
+.roundMenu button{width:100%;border:0;min-height:36px;overflow-wrap:anywhere}
+.roundMenu button[aria-selected=true],.roundChoice button[aria-expanded=true]{background:#eeeaff;color:#6144dd}
+.roundMenu button:focus-visible{outline:2px solid #694ce5;outline-offset:-2px}

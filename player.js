@@ -1,7 +1,32 @@
 const gameKey=new URLSearchParams(location.search).get('game')
 let epoch=0,phase,index,pos,muted,ctx,music,tracks=new Set(),nodes=new Map(),badge
+const presses=new Map()
+function pressDuration(){return fit(g.pressMs??750,200,3000)}
+function clearPresses(){
+ for(const state of presses.values())state.animation?.cancel()
+ presses.clear()
+}
+function pulse(face,correct){
+ // Queue repeated steps on one card, but let different cards respond immediately.
+ let state=presses.get(face)
+ if(!state){
+  state={done:Promise.resolve()}
+  presses.set(face,state)
+ }else if(!correct)return
+ state.done=state.done.then(async()=>{
+  if(presses.get(face)!==state)return
+  state.animation=animate(face,{scale:[1,1.19,1.19,1]},pressDuration())
+  try{await state.animation.finished}
+  catch(error){if(error.name!=='AbortError')throw error}
+ })
+ const pending=state.done
+ pending.then(()=>{
+  if(presses.get(face)===state&&state.done===pending)presses.delete(face)
+ })
+}
 function halt(){
  epoch++
+ clearPresses()
  for(let a of tracks)a.pause()
  tracks.clear();music=null
  if(ctx)ctx.close()
@@ -66,12 +91,15 @@ async function answer(o,el){
  if(phase!=='answer')return
  let r=g.rounds[index],ok=r.seq[pos]===o.id
  tone(ok?1:2)
- animate(el.firstChild,ok?{scale:[1,1.1,1]}:{translate:['0','-4%','4%','0']},240)
+ pulse(el.firstChild,ok)
  if(!ok){badge.textContent='Попробуй ещё • '+pos+' / '+r.seq.length;return}
  badge.textContent='Твой ход • '+(++pos)+' / '+r.seq.length
  if(pos<r.seq.length)return
+ phase='settling'
+ const run=epoch
+ await Promise.all(Array.from(presses.values(),state=>state.done))
+ if(run!==epoch)return
  phase='reward';badge.textContent='Отлично!';jump()
- let run=epoch
  if(r.reward){tone(3);reveal(nodes.get(r.reward),g.items.find(i=>i.id===r.reward).effect)}
  await sleep(1250)
  if(run!==epoch)return
@@ -86,6 +114,7 @@ function setup(el,o){
  if(t==='hero'&&o.effect==='1')animate(el.firstChild,{rotate:['-4deg','4deg','-4deg']},2600,Infinity)
  if(t==='repeat'&&!g.replay)el.style.display='none'
  if(t!=='card'&&!Object.hasOwn(controls,t))return
+ if(t==='card')el.firstChild.style.pointerEvents='none'
  el.classList.add('click');el.role='button';el.tabIndex=0;el.setAttribute('aria-label',kinds[t])
  el.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();el.click()}}
  el.onclick=()=>{
@@ -93,7 +122,7 @@ function setup(el,o){
  if(t==='home')return play()
  if(t==='reset'){play();begin()}
  if(t==='start'&&phase==='idle')begin()
- if(t==='repeat'&&phase==='answer'&&g.replay)demo()
+ if(t==='repeat'&&phase==='answer'&&g.replay){clearPresses();demo()}
  if(t==='sound'){
  muted=!muted;soundIcon()
  if(muted){tracks.forEach(a=>a.pause());ctx?.suspend()}

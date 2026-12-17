@@ -191,7 +191,7 @@ function render(){
  const add=t=>btn('＋ '+kinds[t],()=>upload(t))
  panel.innerHTML=(o?properties(o):'')+
  group(1,'Сцена',row(add('bg'),add('main'))+row(add('hero'),add('decor'))+thumbs(g.items.filter(i=>['bg','main','hero','decor'].includes(i.type))))+
- group(2,'Карточки',thumbs(list('card'))+row(btn('＋ Добавить карточки',()=>upload('card'),'active'))+field('На экране',g,'count',null,1,list('card').length,repair)+field('Интервал, px',g,'gap',null,0,240)+row(btn('Расставить автоматически',()=>change(arrange))))+
+ group(2,'Карточки',thumbs(list('card'))+row(btn('＋ Добавить карточки',()=>upload('card'),'active'))+field('На экране',g,'count',null,1,list('card').length,repair)+field('Интервал, px',g,'gap',null,0,240)+field('Анимация нажатия, мс',{get ms(){return pressDuration()},set ms(value){g.pressMs=value}},'ms',null,200,3000)+row(btn('Расставить автоматически',()=>change(arrange))))+
  group(3,'Раунды',rounds())+
  group(4,'Награды',thumbs(list('reward'))+row(add('reward'))+'<small>Назначьте награду в разделе «Раунды».</small>')+
  group(5,'Звук',field('Без звука',g,'mute')+field('Громкость, %',g,'volume',null,0,100)+sounds.map((s,i)=>row(btn((g.audio[i]?'✓ ':'＋ ')+s,()=>soundUpload(i)),g.audio[i]?btn('Сброс',()=>change(()=>delete g.audio[i])):'')).join(''))+

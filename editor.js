@@ -284,9 +284,25 @@ panel.addEventListener('pointerdown',e=>{
   moveLayer(o,slot-Number(+row.dataset.index<slot))
  }
 })
+function centerBackground(o){
+ o.x=480
+ o.y=270
+}
+function fitBackground(o){
+ centerBackground(o)
+ // Project the scene onto the image axes so rotated backgrounds cover all corners.
+ const angle=o.angle*Math.PI/180
+ const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle))
+ o.w=Math.ceil(Math.max(960*c+540*s,(960*s+540*c)/o.r)-1e-9)
+}
+function backgroundTools(o){
+ return row(btn('По размеру сцены',()=>change(()=>fitBackground(o))),
+            btn('По центру сцены',()=>change(()=>centerBackground(o))))+
+        row(btn(o.locked?'Разблокировать фон':'Заблокировать фон',()=>change(()=>o.locked=!o.locked),o.locked?'active':''))
+}
 function properties(o){
  let t=o.type
- return group(0,'Свойства','<h3>'+kinds[t]+'</h3>'+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,2400)+field('Поворот, °',o,'angle',null,-360,360)+field('Непрозрачность, %',o,'a',null,0,100)+
+ return group(0,'Свойства','<h3>'+kinds[t]+'</h3>'+(t==='bg'?backgroundTools(o):'')+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,t==='bg'?Math.max(2400,o.w):2400)+field('Поворот, °',o,'angle',null,-360,360)+field('Непрозрачность, %',o,'a',null,0,100)+
  (t==='hero'?field('Анимация',o,'effect',['Нет','Покачивание','Прыжок при успехе']):t==='reward'?field('Появление',o,'effect',['Сразу','Плавно','Увеличение','Блеск','Перелёт']):t==='card'?field('Подложка',o,'base',['Светлая','Прозрачная','Своя'])+row(btn('Загрузить подложку',()=>upload(t,o,true)),btn('Для всех',()=>change(()=>list(t).forEach(c=>Object.assign(c,{base:o.base,back:o.back}))))):'')+
  row(btn('Заменить изображение',()=>upload(t,o)),btn('Готово',()=>{sel=null;render()})))
 }
@@ -351,7 +367,8 @@ function upload(t,target,back=false){
  if(back){o.back=src;o.base='2'}
  else if(o){o.src=src;o.r=t==='card'?1:r}
  else {o=object(t,src,480,270,t==='bg'?960:t==='main'?300:t==='reward'?80:140,t==='card'?1:r);if(t==='bg')g.items.unshift(o);else g.items.push(o)}
- if(!target){o.order=Math.max(...list(t).map(item=>item.order||0))+1}
+ if(t==='bg'){fitBackground(o);o.locked=true;selectItems([o])}
+ else if(!target){o.order=Math.max(...list(t).map(item=>item.order||0))+1}
  if(t==='card'&&!target){g.count=list(t).length;arrange()}
  sel=o.id;focusItem()
  }})

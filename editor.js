@@ -51,6 +51,10 @@ function draw(){
  let el=document.createElement('div'),face=document.createElement('div')
  el.className='obj';el.dataset.key=o.id;el.title=playing?kinds[t]:objectTitle(o);el.append(face);scene.append(el)
  face.className='face'
+ if(t==='garland'){
+  face.innerHTML=garlandSvg(o)
+  if(!playing&&pausedGarlands.has(o.id))face.classList.add('strandPaused')
+ }
  if(t==='card'){
  if(o.base==='0')face.classList.add('tile')
  if(o.base==='2'&&valid(o.back)){face.classList.add('back');face.style.backgroundImage='url("'+o.back.replaceAll('"','%22')+'")'}
@@ -315,6 +319,7 @@ function backgroundTools(o){
 }
 function properties(o){
  let t=o.type
+ if(t==='garland')return garlandProperties(o)
  return group(0,'Свойства','<h3>'+esc(objectTitle(o))+'</h3>'+(t==='bg'?backgroundTools(o):'')+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,t==='bg'?Math.max(2400,o.w):2400)+field('Поворот, °',o,'angle',null,-360,360)+field('Непрозрачность, %',o,'a',null,0,100)+
  (t==='hero'?field('Анимация',o,'effect',['Нет','Покачивание','Прыжок при успехе']):t==='reward'?field('Появление',o,'effect',['Сразу','Плавно','Увеличение','Блеск','Перелёт']):t==='card'?field('Подложка',o,'base',['Светлая','Прозрачная','Своя'])+row(btn('Загрузить подложку',()=>upload(t,o,true)),btn('Для всех',()=>change(()=>list(t).forEach(c=>Object.assign(c,{base:o.base,back:o.back}))))):'')+
  row(btn('Заменить изображение',()=>upload(t,o)),btn('Готово',()=>{sel=null;render()})))
@@ -414,7 +419,7 @@ function render(){
  group(3,'Раунды',rounds())+
  group(4,'Награды',thumbs(list('reward'))+row(add('reward'))+'<small>Назначьте награду в разделе «Раунды».</small>')+
  group(5,'Звук',field('Без звука',g,'mute')+field('Громкость, %',g,'volume',null,0,100)+sounds.map((s,i)=>row(btn((g.audio[i]?'✓ ':'＋ ')+s,()=>soundUpload(i)),g.audio[i]?btn('Сброс',()=>change(()=>delete g.audio[i])):'')).join(''))+
- group(6,'Финал',thumbs(list('final'))+row(add('final'),btn('＋ Гирлянда',()=>change(()=>g.items.push(object('final',lights,480,150,380,.25)))))+field('Финальный декор',g,'fx')+field('Мерцание',g,'twinkle')+field('Радость персонажей',g,'joy')+field('Праздничный звук',g,'festive')+field('Частицы',g,'rain',['Нет','Снег','Конфетти']))+
+ group(6,'Финал',thumbs(list('final'))+row(add('final'),btn('＋ Гирлянда',addGarland))+garlandList()+field('Финальный декор',g,'fx')+field('Мерцание',g,'twinkle')+field('Радость персонажей',g,'joy')+field('Праздничный звук',g,'festive')+field('Частицы',g,'rain',['Нет','Снег','Конфетти']))+
  group(7,'Кнопки',Object.keys(controls).map(t=>row(btn(kinds[t],()=>list(t).length?choose(list(t)[0]):change(()=>g.items.push(object(t,'',480,480,t==='start'?165:46,t==='start'?.3:1)))),btn('Загрузить',()=>upload(t,list(t)[0])))).join(''))+
  group(9,'Надписи',captionPanel())+
  group(8,'Слои',g.items.slice().reverse().map(layerRow).join(''))

@@ -61,6 +61,12 @@ function reveal(el,type){
 }
 function finish(){
  phase='done';showCaption('done')
+ if(g.fx)for(const o of list('garland')){
+  if(!o.finalOnly)continue
+  const el=nodes.get(o.id)
+  el.firstChild.classList.remove('strandPaused')
+  reveal(el,'1')
+ }
  if(g.fx)for(let o of list('final')){
  let el=nodes.get(o.id);reveal(el,'1')
  if(g.twinkle)animate(el.firstChild,{filter:['brightness(1)','brightness(1.6) drop-shadow(0 0 1cqw gold)','brightness(1)']},1300,Infinity)
@@ -112,6 +118,10 @@ function soundIcon(){
 function setup(el,o){
  let t=o.type;nodes.set(o.id,el)
  if(['reward','final'].includes(t))el.style.visibility='hidden'
+ if(t==='garland'&&o.finalOnly){
+  el.style.visibility='hidden'
+  el.firstChild.classList.add('strandPaused')
+ }
  if(t==='hero'&&o.effect==='1')animate(el.firstChild,{rotate:['-4deg','4deg','-4deg']},2600,Infinity)
  if(t==='repeat'&&!g.replay)el.style.display='none'
  if(t!=='card'&&!Object.hasOwn(controls,t))return

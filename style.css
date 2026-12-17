@@ -18,3 +18,13 @@ body.play{display:grid;place-items:center;width:100vw;height:100dvh;background:t
 .layerRow.after{box-shadow:0 2px #684ae2}
 #tools button[aria-label]{font:18px "Segoe UI Symbol",sans-serif;padding:4px 9px}
 @media(max-width:670px){#tools button[aria-label]{font-size:15px;padding:3px 6px}}
+.obj.reference{outline:3px solid #ffbc26}
+.guide{position:absolute;background:#ed177b;box-shadow:0 0 0 .5px #fff9;pointer-events:none;z-index:10000}
+.guide.x{width:1px;top:0;bottom:0}
+.guide.y{height:1px;left:0;right:0}
+#tools .multi{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;padding:4px;background:white;border-radius:12px;box-shadow:0 2px 9px #27226012}
+.multi small{margin:0 7px;color:#684ae2;white-space:nowrap}
+#tools .multi button{display:grid;place-items:center;padding:6px;border:none;border-radius:6px}
+.multi svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.multi button:is(:nth-of-type(4),:nth-of-type(7),:nth-of-type(9),:last-child){margin-left:5px;box-shadow:-3px 0 white,-4px 0 #e1e2eb}
+@media(max-width:670px){#tools .multi button{padding:3px}.multi svg{width:17px;height:17px}}

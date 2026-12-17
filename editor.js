@@ -35,7 +35,8 @@ $('#title').onchange=e=>change(()=>g.name=e.target.value.trim()||'Моя игр�
 document.onkeydown=e=>{
  if(playing||modal.open||e.target.matches('input,select'))return
  if(e.ctrlKey&&['KeyZ','KeyY'].includes(e.code)){e.preventDefault();$(e.shiftKey||e.code==='KeyY'?'#redo':'#undo').click()}
- if(e.code==='Delete'&&current())removeItem()
+ if(e.code==='Escape')choose(null)
+ if(e.code==='Delete'&&current()&&selection.length===1)removeItem()
 }
 function place(el,o){
  Object.assign(el.style,{left:(o.x-o.w/2)/9.6+'%',top:(o.y-o.w*o.r/2)/5.4+'%',width:o.w/9.6+'%',height:o.w*o.r/5.4+'%',transform:'rotate('+o.angle+'deg)'})
@@ -58,23 +59,142 @@ function draw(){
  else if(control){face.classList.add('control');if(t==='start')face.classList.add('start');face.textContent=controls[t]}
  place(el,o)
  if(playing){setup(el,o);continue}
- if(o===current()){el.classList.add('selected');if(!o.locked)el.insertAdjacentHTML('beforeend','<b class="handle"></b>')}
- if(o.locked){el.style.cursor='default';el.onclick=()=>choose(o);continue}
- el.onpointerdown=e=>{
- e.preventDefault();let before=structuredClone(g),x=o.x,y=o.y,w=o.w,scale=960/scene.clientWidth,size=e.target.matches('.handle'),dist=ev=>Math.hypot((ev.clientX-scene.getBoundingClientRect().left)*scale-x,(ev.clientY-scene.getBoundingClientRect().top)*scale-y),initial=dist(e)
- sel=o.id;el.setPointerCapture(e.pointerId)
- el.onpointermove=v=>{
- if(size)o.w=fit(Math.round(w*dist(v)/Math.max(initial,1)),10,2400)
- else {o.x=fit(Math.round(x+(v.clientX-e.clientX)*scale),0,960);o.y=fit(Math.round(y+(v.clientY-e.clientY)*scale),0,540)}
- place(el,o)
+ if(selection.includes(o.id)){
+  el.classList.add('selected')
+  if(selection.length>1&&o===current())el.classList.add('reference')
+  if(!o.locked&&selection.length===1)el.insertAdjacentHTML('beforeend','<b class="handle"></b>')
  }
- el.onlostpointercapture=()=>{el.onpointermove=null;focusItem();if(x!==o.x||y!==o.y||w!==o.w)change(()=>{},before);else render()}
- }
+ if(o.locked)el.style.cursor='default'
+ el.onpointerdown=e=>dragObject(e,el,o)
  }
 }
+// Selection is editor state only. The first object supplies the reference size.
+let selection=[]
+function selectItems(items){
+ selection=items.map(o=>o.id)
+ sel=selection[0]||null
+}
+function selectedItems(){
+ const byId=new Map(g.items.map(o=>[o.id,o]))
+ return selection.map(k=>byId.get(k)).filter(Boolean)
+}
+function toggleItem(o){
+ const items=selectedItems()
+ selectItems(items.includes(o)?items.filter(v=>v!==o):[...items,o])
+ render()
+}
+function selectCards(){
+ selectItems(cards().filter(o=>!o.locked&&!o.editorHidden))
+ render()
+}
+function edges(o,axis){
+ const a=o.angle*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a))
+ const half=o.w*(axis==='x'?c+s*o.r:s+c*o.r)/2
+ return [o[axis]-half,o[axis],o[axis]+half]
+}
+function alignGroup(axis,mode){
+ const items=selectedItems(),ref=items[0]
+ if(axis==='w'){
+  change(()=>{
+   for(const o of items.slice(1)){
+    const heightWidth=ref.w*ref.r/o.r
+    o.w=mode===0?ref.w:mode===1?heightWidth:Math.min(ref.w,heightWidth)
+   }
+  })
+  return
+ }
+ const layout=items.map(o=>{
+  const [start,,end]=edges(o,axis)
+  return {o,start,end,size:end-start}
+ }).sort((a,b)=>a.start-b.start)
+ const low=layout[0].start,high=Math.max(...layout.map(v=>v.end))
+ change(()=>{
+  if(mode===3){
+   const gap=(layout.at(-1).end-low-layout.reduce((sum,v)=>sum+v.size,0))/(items.length-1)
+   let cursor=low
+   for(const v of layout){
+    v.o[axis]=cursor+v.size/2
+    cursor+=v.size+gap
+   }
+  }else for(const v of layout){
+   v.o[axis]=mode===0?low+v.size/2:mode===1?(low+high)/2:high-v.size/2
+  }
+ })
+}
+function multiTools(){
+ const controls=[
+ ['x',0,'По левому краю','M3 3V21M6 6H20V10H6ZM6 14H15V18H6Z'],
+ ['x',1,'По центру по горизонтали','M12 2V22M3 6H21V10H3ZM6 14H18V18H6Z'],
+ ['x',2,'По правому краю','M21 3V21M4 6H18V10H4ZM9 14H18V18H9Z'],
+ ['y',0,'По верхнему краю','M3 3H21M6 6V20H10V6ZM14 6V15H18V6Z'],
+ ['y',1,'По центру по вертикали','M2 12H22M6 3V21H10V3ZM14 6V18H18V6Z'],
+ ['y',2,'По нижнему краю','M3 21H21M6 4V18H10V4ZM14 9V18H18V9Z'],
+ ['x',3,'Равные интервалы по горизонтали','M2 3V21M22 3V21M7 6H10V18H7ZM14 6H17V18H14Z'],
+ ['y',3,'Равные интервалы по вертикали','M3 2H21M3 22H21M6 7H18V10H6ZM6 14H18V17H6Z'],
+ ['w',0,'Одинаковая ширина','M3 4V20M21 4V20M6 12H18M10 8L6 12L10 16M14 8L18 12L14 16'],
+ ['w',1,'Одинаковая высота','M4 3H20M4 21H20M12 6V18M8 10L12 6L16 10M8 14L12 18L16 14'],
+ ['w',2,'Вписать в размер первого объекта с сохранением пропорций','M3 3H21V21H3ZM7 17L17 7M10 7H17V14M7 10V17H14'],
+ ['',0,'Снять выделение','M6 6L18 18M6 18L18 6']
+ ]
+ return '<div class="multi"><small>× '+selection.length+'</small>'+controls.map(([axis,mode,title,path])=>{
+  const action=()=>axis?alignGroup(axis,mode):choose(null)
+  return '<button title="'+title+'" aria-label="'+title+'" '+(mode===3&&selection.length<3?'disabled':'')+' data-act="'+(actions.push(action)-1)+'"><svg viewBox="0 0 24 24"><path d="'+path+'"/></svg></button>'
+ }).join('')+'</div>'
+}
+function dragObject(e,el,o){
+ if(e.button!==0||!e.isPrimary)return
+ e.preventDefault()
+ if(e.shiftKey){if(!o.locked)toggleItem(o);return}
+ if(o.locked){choose(o);return}
+ const grouped=selection.length>1&&selection.includes(o.id)
+ const moving=grouped?selectedItems():[o]
+ const before=structuredClone(g),bounds=scene.getBoundingClientRect(),scale=960/bounds.width
+ const resize=e.target.matches('.handle'),w=o.w
+ const distance=v=>Math.hypot((v.clientX-bounds.left)*scale-o.x,(v.clientY-bounds.top)*scale-o.y)
+ const initial=distance(e)
+ const nodes=new Map(Array.from(scene.querySelectorAll('.obj'),n=>[n.dataset.key,n]))
+ const starts=moving.map(item=>({item,x:item.x,y:item.y,node:nodes.get(item.id)}))
+ const fixed=g.items.filter(item=>nodes.has(item.id)&&!moving.includes(item))
+ const axes=['x','y'].map((key,i)=>{
+  const limit=i?540:960,coords=starts.map(v=>v[key])
+  const line=document.createElement('span')
+  line.className='guide '+key
+  line.hidden=true
+  scene.append(line)
+  return {key,limit,line,min:-Math.min(...coords),max:limit-Math.max(...coords),targets:[limit/2,...fixed.flatMap(item=>edges(item,key))]}
+ })
+ let moved=false
+ el.setPointerCapture(e.pointerId)
+ el.onpointermove=v=>{
+  if(!moved&&Math.hypot(v.clientX-e.clientX,v.clientY-e.clientY)<2)return
+  moved=true
+  if(resize)o.w=fit(Math.round(w*distance(v)/Math.max(initial,1)),10,2400)
+  else for(const {key,line,limit,min,max,targets} of axes){
+   const delta=fit(Math.round((key==='x'?v.clientX-e.clientX:v.clientY-e.clientY)*scale),min,max)
+   for(const start of starts)start.item[key]=start[key]+delta
+   let best=3*scale,guide
+   for(const item of moving)for(const edge of edges(item,key))for(const target of targets){
+    if(Math.abs(edge-target)<best){best=Math.abs(edge-target);guide=target}
+   }
+   line.hidden=guide===undefined
+   if(!line.hidden)line.style[key==='x'?'left':'top']=guide*100/limit+'%'
+  }
+  for(const start of starts)place(start.node,start.item)
+ }
+ el.onlostpointercapture=()=>{
+  el.onpointermove=null
+  if(!grouped||!moved){selectItems([o]);focusItem()}
+  if(w!==o.w||starts.some(s=>s.item.x!==s.x||s.item.y!==s.y))change(()=>{},before)
+  else render()
+ }
+}
+scene.addEventListener('pointerdown',e=>{if(!playing&&e.target===scene)choose(null)})
 let revealLayer=false
 function focusItem(){opened.add('Свойства');revealLayer=opened.has('Слои');if(!revealLayer)panel.scrollTop=0}
-function choose(o){sel=o.id;focusItem();render()}
+function choose(o,e){
+ if(e?.shiftKey&&!o.locked&&!o.editorHidden){toggleItem(o);return}
+ selectItems(o?[o]:[]);if(o)focusItem();render()
+}
 const btn=(label,fn,cls='')=>'<button class="'+cls+'" data-act="'+(actions.push(fn)-1)+'">'+label+'</button>'
 const row=(...a)=>'<div class="row">'+a.join('')+'</div>'
 function field(name,obj,key,options,min=0,max=9999,after=()=>{}){
@@ -84,7 +204,7 @@ function field(name,obj,key,options,min=0,max=9999,after=()=>{}){
 }
 const icons=['M5 19L19 5M14 5L19 10M5 19L6 15L9 18Z','M3 4H21V20H3ZM3 17L9 11L13 15L16 12L21 17M15 8h1','M7 6H21V20H7ZM3 15V2H16','M4 10A8 8 0 1 1 6 18M4 4V10H10M12 8V13L15 15','M7 3H17V9Q17 16 12 16Q7 16 7 9ZM7 5H3Q3 12 7 12M17 5H21Q21 12 17 12M12 16V21M8 21H16','M9 17V5L20 3V15M9 17a3 3 0 1 1-3-3H9M20 15a3 3 0 1 1-3-3H20','M3 21L8 7L17 16ZM14 9L20 3M17 11L22 10M12 6L13 2','M4 3L20 12L13 14L10 21Z','M2 7L12 2L22 7L12 12ZM2 12L12 17L22 12M2 17L12 22L22 17']
 function group(i,name,body){return '<details '+(opened.has(name)?'open':'')+'><summary><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+name+'</summary>'+body+'</details>'}
-function thumbs(arr){return '<div class="grid">'+arr.map(o=>btn(valid(o.src)?'<img alt="'+kinds[o.type]+'" src="'+esc(o.src)+'">':controls[o.type],()=>choose(o),o.id===sel?'active':'')).join('')+'</div>'}
+function thumbs(arr){return '<div class="grid">'+arr.map(o=>btn(valid(o.src)?'<img alt="'+kinds[o.type]+'" src="'+esc(o.src)+'">':controls[o.type],e=>choose(o,e),selection.includes(o.id)?'active':'')).join('')+'</div>'}
 function repair(){
  let a=cards()
  for(let r of g.rounds){r.seq=r.seq.map(k=>a.some(o=>o.id===k)?k:a[0].id);if(!list('reward').some(o=>o.id===r.reward))r.reward=''}
@@ -117,9 +237,9 @@ function layerRow(o){
  const name=o.layerName||kinds[o.type]+' '+(list(o.type).indexOf(o)+1)
  const icon=(title,d,fn)=>'<button title="'+title+'" aria-label="'+title+'" data-act="'+(actions.push(fn)-1)+'"><svg viewBox="0 0 24 24"><path d="'+d+'"/></svg></button>'
  const toggle=key=>()=>change(()=>o[key]=!o[key])
- return '<div class="layerRow'+(o===current()?' chosen':'')+'" data-index="'+g.items.indexOf(o)+'">'+
+ return '<div class="layerRow'+(selection.includes(o.id)?' chosen':'')+'" data-index="'+g.items.indexOf(o)+'">'+
  '<span class="grip" title="Перетащить слой">⠿</span>'+
- '<button class="layerName" title="'+esc(name)+'" data-act="'+(actions.push(()=>choose(o))-1)+'">'+esc(name)+'</button>'+
+ '<button class="layerName" title="'+esc(name)+'" data-act="'+(actions.push(e=>choose(o,e))-1)+'">'+esc(name)+'</button>'+
  icon('Переименовать','M4 16L16 4L20 8L8 20H4ZM13 7L17 11',()=>{
   const value=prompt('Название слоя',name)
   if(value!==null)change(()=>o.layerName=value.trim())
@@ -187,11 +307,14 @@ function rounds(){
 }
 function render(){
  actions=[];fields=[];$('#title').value=g.name;$('#undo').disabled=!past.length;$('#redo').disabled=!future.length
- let o=current(),scroll=panel.scrollTop
+ if(selection[0]!==sel)selectItems(current()?[current()]:[])
+ if(selection.length>1)selectItems(selectedItems().filter(o=>!o.locked&&!o.editorHidden&&(o.type!=='card'||cards().includes(o))))
+ const multi=selection.length>1
+ let o=multi?null:current(),scroll=panel.scrollTop
  const add=t=>btn('＋ '+kinds[t],()=>upload(t))
  panel.innerHTML=(o?properties(o):'')+
  group(1,'Сцена',row(add('bg'),add('main'))+row(add('hero'),add('decor'))+thumbs(g.items.filter(i=>['bg','main','hero','decor'].includes(i.type))))+
- group(2,'Карточки',thumbs(list('card'))+row(btn('＋ Добавить карточки',()=>upload('card'),'active'))+field('На экране',g,'count',null,1,list('card').length,repair)+field('Интервал, px',g,'gap',null,0,240)+field('Анимация нажатия, мс',{get ms(){return pressDuration()},set ms(value){g.pressMs=value}},'ms',null,200,3000)+row(btn('Расставить автоматически',()=>change(arrange))))+
+ group(2,'Карточки',thumbs(list('card'))+row(btn('＋ Добавить карточки',()=>upload('card'),'active'))+row(btn('Выделить все карточки',selectCards))+field('На экране',g,'count',null,1,list('card').length,repair)+field('Интервал, px',g,'gap',null,0,240)+field('Анимация нажатия, мс',{get ms(){return pressDuration()},set ms(value){g.pressMs=value}},'ms',null,200,3000)+row(btn('Расставить автоматически',()=>change(arrange))))+
  group(3,'Раунды',rounds())+
  group(4,'Награды',thumbs(list('reward'))+row(add('reward'))+'<small>Назначьте награду в разделе «Раунды».</small>')+
  group(5,'Звук',field('Без звука',g,'mute')+field('Громкость, %',g,'volume',null,0,100)+sounds.map((s,i)=>row(btn((g.audio[i]?'✓ ':'＋ ')+s,()=>soundUpload(i)),g.audio[i]?btn('Сброс',()=>change(()=>delete g.audio[i])):'')).join(''))+
@@ -202,10 +325,10 @@ function render(){
  panel.scrollTop=scroll
  if(revealLayer&&opened.has('Слои')&&o)panel.querySelector('.chosen')?.scrollIntoView({block:'nearest'})
  revealLayer=false
- $('#tools').innerHTML=o?layerTools(o)+btn('Дублировать',duplicate)+btn('Удалить',removeItem,'danger'):'<small>Выберите объект на сцене для редактирования</small>'
+ $('#tools').innerHTML=multi?multiTools():o?layerTools(o)+btn('Дублировать',duplicate)+btn('Удалить',removeItem,'danger'):'<small>Выберите объект на сцене для редактирования</small>'
  draw()
 }
-for(let root of [panel,$('#tools')])root.onclick=e=>{let b=e.target.closest('[data-act]');if(b)actions[b.dataset.act]()}
+for(let root of [panel,$('#tools')])root.onclick=e=>{let b=e.target.closest('[data-act]');if(b)actions[b.dataset.act](e)}
 panel.onchange=e=>{let el=e.target;if(el.hasAttribute('data-round')){round=el.selectedIndex;render()}else fields[el.dataset.f](el)}
 function files(accept,multiple,fn){
  let input=document.createElement('input');Object.assign(input,{type:'file',accept,multiple})

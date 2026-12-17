@@ -59,8 +59,15 @@ function reveal(el,type){
  if(type==='3')animate(f,{filter:['brightness(1)','brightness(2) drop-shadow(0 0 1.6cqw gold)','brightness(1)'],scale:[.4,1.2,1]},450,2)
  if(type==='4')animate(f,{translate:['-18cqw 45cqw','-12cqw 10cqw','0'],scale:[.25,1.1,1]},900)
 }
+function setPhase(next){
+ phase=next
+ for(const o of list('repeat')){
+  const el=nodes.get(o.id)
+  el.style.display=next==='answer'&&replayAllowed()?'':'none'
+ }
+}
 function finish(){
- phase='done';showCaption('done')
+ setPhase('done');showCaption('done')
  if(g.fx)for(const o of list('garland')){
   if(!o.finalOnly)continue
   const el=nodes.get(o.id)
@@ -82,7 +89,7 @@ function finish(){
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function demo(){
  let run=++epoch
- phase='show';pos=0;showCaption('show')
+ setPhase('show');pos=0;showCaption('show')
  for(let o of list('start'))nodes.get(o.id).style.display='none'
  await sleep(350)
  for(let key of g.rounds[index].seq){
@@ -92,7 +99,7 @@ async function demo(){
  await sleep(g.ms+g.pause)
  }
  if(run!==epoch)return
- phase='answer';showCaption('answer')
+ setPhase('answer');showCaption('answer')
 }
 async function answer(o,el){
  if(phase!=='answer')return
@@ -102,11 +109,11 @@ async function answer(o,el){
  if(!ok){showCaption('retry');return}
  pos++;showCaption('answer')
  if(pos<r.seq.length)return
- phase='settling'
+ setPhase('settling')
  const run=epoch
  await Promise.all(Array.from(presses.values(),state=>state.done))
  if(run!==epoch)return
- phase='reward';showCaption('reward');jump()
+ setPhase('reward');showCaption('reward');jump()
  if(r.reward){tone(3);reveal(nodes.get(r.reward),g.items.find(i=>i.id===r.reward).effect)}
  await sleep(1250)
  if(run!==epoch)return
@@ -123,7 +130,7 @@ function setup(el,o){
   el.firstChild.classList.add('strandPaused')
  }
  if(t==='hero'&&o.effect==='1')animate(el.firstChild,{rotate:['-4deg','4deg','-4deg']},2600,Infinity)
- if(t==='repeat'&&!g.replay)el.style.display='none'
+ if(t==='repeat')el.style.zIndex='10001'
  if(t!=='card'&&!Object.hasOwn(controls,t))return
  if(t==='card')el.firstChild.style.pointerEvents='none'
  el.classList.add('click');el.role='button';el.tabIndex=0;el.setAttribute('aria-label',objectTitle(o))
@@ -133,7 +140,7 @@ function setup(el,o){
  if(t==='home')return play()
  if(t==='reset'){play();begin()}
  if(t==='start'&&phase==='idle')begin()
- if(t==='repeat'&&phase==='answer'&&g.replay){clearPresses();demo()}
+ if(t==='repeat'&&phase==='answer'&&replayAllowed()){clearPresses();demo()}
  if(t==='sound'){
  muted=!muted;soundIcon()
  if(muted){tracks.forEach(a=>a.pause());ctx?.suspend()}
@@ -143,7 +150,7 @@ function setup(el,o){
 }
 function begin(){tone(5);demo()}
 function play(){
- halt();playing=true;phase='idle';index=0;nodes.clear();document.body.classList.add('play');draw();soundIcon()
+ halt();playing=true;index=0;nodes.clear();document.body.classList.add('play');draw();setPhase('idle');soundIcon()
  badge=document.createElement('div');badge.className='badge';scene.append(badge)
  if(!list('start').length){badge.textContent='▶ Начать';badge.style.pointerEvents='auto';badge.onclick=()=>{if(phase==='idle')begin()}}
  else badge.hidden=true

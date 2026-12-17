@@ -317,11 +317,17 @@ function backgroundTools(o){
             btn('По центру сцены',()=>change(()=>centerBackground(o))))+
         row(btn(o.locked?'Разблокировать фон':'Заблокировать фон',()=>change(()=>o.locked=!o.locked),o.locked?'active':''))
 }
+function replayAllowed(){return g.replay!==false}
+function replaySetting(){
+ const state={enabled:replayAllowed()}
+ return field('Разрешить повтор',state,'enabled',null,0,1,()=>g.replay=state.enabled)
+}
 function properties(o){
  let t=o.type
  if(t==='garland')return garlandProperties(o)
  return group(0,'Свойства','<h3>'+esc(objectTitle(o))+'</h3>'+(t==='bg'?backgroundTools(o):'')+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,t==='bg'?Math.max(2400,o.w):2400)+field('Поворот, °',o,'angle',null,-360,360)+field('Непрозрачность, %',o,'a',null,0,100)+
  (t==='hero'?field('Анимация',o,'effect',['Нет','Покачивание','Прыжок при успехе']):t==='reward'?field('Появление',o,'effect',['Сразу','Плавно','Увеличение','Блеск','Перелёт']):t==='card'?field('Подложка',o,'base',['Светлая','Прозрачная','Своя'])+row(btn('Загрузить подложку',()=>upload(t,o,true)),btn('Для всех',()=>change(()=>list(t).forEach(c=>Object.assign(c,{base:o.base,back:o.back}))))):'')+
+ (t==='repeat'?replaySetting()+'<small>'+(replayAllowed()?'Кнопка видна во время ответа, в том числе после ошибки.':'Повтор отключён. В игре кнопка скрыта.')+'</small>':'')+
  row(btn('Заменить изображение',()=>upload(t,o)),btn('Готово',()=>{sel=null;render()})))
 }
 function arrange(){
@@ -403,7 +409,7 @@ function rounds(){
  row(btn('−',()=>change(()=>{if(seq.length>2)seq.pop()})),'<center>'+seq.length+'</center>',btn('+',()=>change(()=>{if(seq.length<10)seq.push(a[0].id)})),btn('Случайно',()=>change(()=>r.seq=seq.map(()=>a[Math.floor(Math.random()*a.length)].id))))+
  seq.map((k,i)=>imagePicker((i+1)+' →',a,seq,i)).join('')+
  imagePicker('Награда',[null,...list('reward')],r,'reward')+
- field('Показ, мс',g,'ms',null,150,30000)+field('Пауза, мс',g,'pause',null,0,30000)+field('Разрешить повтор',g,'replay')
+ field('Показ, мс',g,'ms',null,150,30000)+field('Пауза, мс',g,'pause',null,0,30000)+replaySetting()
 }
 function render(){
  closePicker()

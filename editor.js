@@ -11,7 +11,7 @@ function fresh(){
  rounds:prizes.map((p,i)=>({reward:p.id,seq:[0,1,2,1,3].slice(0,i+2).map(j=>cards[j].id)}))}
 }
 let db,doc,g,sel,round=0,past=[],future=[],playing=false,opened=new Set(['Карточки']),actions=[],fields=[]
-const list=t=>g.items.filter(o=>o.type===t), cards=()=>list('card').slice(0,g.count), current=()=>g.items.find(o=>o.id===sel)
+const list=t=>g.items.filter(o=>o.type===t).sort((a,b)=>(a.order||0)-(b.order||0)), cards=()=>list('card').slice(0,g.count), current=()=>g.items.find(o=>o.id===sel)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')
 const valid=s=>typeof s==='string'&&/^data:(image|audio)\/[\w.+-]+[;,]/.test(s)
 const fit=(v,a,b)=>Math.max(a,Math.min(v,b))
@@ -92,7 +92,7 @@ function removeItem(){
  change(()=>{g.items.splice(g.items.indexOf(o),1);g.count=Math.min(g.count,list('card').length);repair();sel=null})
 }
 function duplicate(){change(()=>{let o={...current(),id:id(),x:fit(current().x+25,0,960)};g.items.push(o);if(o.type==='card')g.count=list('card').length;sel=o.id})}
-function layer(step){change(()=>{let o=current(),i=g.items.indexOf(o);g.items.splice(i,1);g.items.splice(fit(i+step,0,g.items.length),0,o)})}
+function layer(step){change(()=>{let o=current(),i=g.items.indexOf(o);list(o.type).forEach((item,n)=>item.order=n+1);g.items.splice(i,1);g.items.splice(fit(i+step,0,g.items.length),0,o)})}
 function properties(o){
  let t=o.type
  return group(0,'Свойства','<h3>'+kinds[t]+'</h3>'+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,2400)+field('Поворот, °',o,'angle',null,-360,360)+field('Непрозрачность, %',o,'a',null,0,100)+
@@ -155,6 +155,7 @@ function upload(t,target,back=false){
  if(back){o.back=src;o.base='2'}
  else if(o){o.src=src;o.r=t==='card'?1:r}
  else {o=object(t,src,480,270,t==='bg'?960:t==='main'?300:t==='reward'?80:140,t==='card'?1:r);if(t==='bg')g.items.unshift(o);else g.items.push(o)}
+ if(!target){o.order=Math.max(...list(t).map(item=>item.order||0))+1}
  if(t==='card'&&!target){g.count=list(t).length;arrange()}
  sel=o.id;focusItem()
  }})
@@ -170,7 +171,15 @@ function action(text,fn,parent=modal,cls=''){
 }
 $('#library').onclick=async()=>{
  let docs=await transaction('getAll');show('Мои игры')
- action('＋ Новая игра',()=>create(fresh()),modal,'primary')
+ action('＋ Новая игра',()=>{
+ let game=fresh()
+ game.name='Новая игра'
+ game.items=game.items.filter(o=>o.type==='card'||Object.hasOwn(controls,o.type))
+ game.rounds=[{seq:game.rounds[0].seq,reward:''}]
+ game.rain='0'
+ create(game)
+ },modal,'primary')
+ action('＋ Лесная прогулка',()=>create(fresh()))
  for(let d of docs.sort((a,b)=>b.time-a.time)){
  let div=document.createElement('div');modal.append(div);div.innerHTML='<h3>'+esc(d.game.name)+(d.live?' • опубликована':'')+'</h3><div class="row"></div>'
  let row=div.lastChild

@@ -50,7 +50,7 @@ function finish(){
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function demo(){
  let run=++epoch
- phase='show';pos=0;badge.textContent='Запоминай • '+(index+1)+' / '+g.rounds.length
+ phase='show';pos=0;badge.style.top='87%';badge.textContent='Запоминай • '+(index+1)+' / '+g.rounds.length
  for(let o of list('start'))nodes.get(o.id).style.display='none'
  await sleep(350)
  for(let key of g.rounds[index].seq){
@@ -101,12 +101,12 @@ function setup(el,o){
  }
  }
 }
-function begin(){tone(5);demo()}
+function begin(){badge.style.display='block';tone(5);demo()}
 function play(){
  halt();playing=true;phase='idle';index=0;nodes.clear();document.body.classList.add('play');draw();soundIcon()
  badge=document.createElement('div');badge.className='badge';scene.append(badge)
  if(!list('start').length){badge.textContent='▶ Начать';badge.style.pointerEvents='auto';badge.onclick=()=>{if(phase==='idle')begin()}}
- else badge.textContent='Раунд 1 / '+g.rounds.length
+ else badge.style.display='none'
 }
 function exitPreview(){
  halt();playing=false;document.body.classList.remove('play');$('#exit').remove();render()

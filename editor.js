@@ -6,7 +6,7 @@ const object=(type,src='',x=480,y=220,w=140,r=1)=>({type,src,x,y,w,r,a:100,angle
 function fresh(){
  let cards=pictures.map((p,i)=>object('card',p,252+i*152,391,122))
  let prizes=[0,1,2].map(i=>({...object('reward',star,393+i*87,i===1?52:80,62),effect:'3'}))
- return {name:'Лесная прогулка',gap:30,count:4,ms:750,pause:300,volume:60,mute:false,replay:true,fx:true,twinkle:true,joy:true,festive:true,rain:'2',audio:{},
+ return {name:'Лесная прогулка',captionVersion:1,gap:30,count:4,ms:750,pause:300,volume:60,mute:false,replay:true,fx:true,twinkle:true,joy:true,festive:true,rain:'2',audio:{},
  items:[object('bg',landscape,480,270,960,9/16),{...object('hero',fox,480,201,213),effect:'2'},...cards,...prizes,object('final',lights,480,117,344,.25),...Object.keys(controls).map((t,i)=>object(t,'',[480,879,914,81,35][i],[489,38,38,38,38][i],i?39:170,i?1:.29))],
  rounds:prizes.map((p,i)=>({reward:p.id,seq:[0,1,2,1,3].slice(0,i+2).map(j=>cards[j].id)}))}
 }
@@ -336,16 +336,24 @@ function render(){
  group(5,'Звук',field('Без звука',g,'mute')+field('Громкость, %',g,'volume',null,0,100)+sounds.map((s,i)=>row(btn((g.audio[i]?'✓ ':'＋ ')+s,()=>soundUpload(i)),g.audio[i]?btn('Сброс',()=>change(()=>delete g.audio[i])):'')).join(''))+
  group(6,'Финал',thumbs(list('final'))+row(add('final'),btn('＋ Гирлянда',()=>change(()=>g.items.push(object('final',lights,480,150,380,.25)))))+field('Финальный декор',g,'fx')+field('Мерцание',g,'twinkle')+field('Радость персонажей',g,'joy')+field('Праздничный звук',g,'festive')+field('Частицы',g,'rain',['Нет','Снег','Конфетти']))+
  group(7,'Кнопки',Object.keys(controls).map(t=>row(btn(kinds[t],()=>list(t).length?choose(list(t)[0]):change(()=>g.items.push(object(t,'',480,480,t==='start'?165:46,t==='start'?.3:1)))),btn('Загрузить',()=>upload(t,list(t)[0])))).join(''))+
+ group(9,'Надписи',captionPanel())+
  group(8,'Слои',g.items.slice().reverse().map(layerRow).join(''))
- panel.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{let key=d.firstChild.textContent;if(d.isConnected)opened[d.open?'add':'delete'](key)})
+ panel.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{
+  if(!d.isConnected)return
+  let key=d.firstChild.textContent
+  opened[d.open?'add':'delete'](key)
+  if(key==='Надписи')previewCaption()
+ })
  panel.scrollTop=scroll
  if(revealLayer&&opened.has('Слои')&&o)panel.querySelector('.chosen')?.scrollIntoView({block:'nearest'})
  revealLayer=false
  $('#tools').innerHTML=multi?multiTools():o?layerTools(o)+btn('Дублировать',duplicate)+btn('Удалить',removeItem,'danger'):'<small>Выберите объект на сцене для редактирования</small>'
  draw()
+ prepareFonts()
+ previewCaption()
 }
 for(let root of [panel,$('#tools')])root.onclick=e=>{let b=e.target.closest('[data-act]');if(b)actions[b.dataset.act](e)}
-panel.onchange=e=>{let el=e.target;if(el.hasAttribute('data-round')){round=el.selectedIndex;render()}else fields[el.dataset.f](el)}
+panel.onchange=e=>{let el=e.target;if(el.dataset.caption)editCaptionInput(el);else if(el.hasAttribute('data-round')){round=el.selectedIndex;render()}else fields[el.dataset.f](el)}
 function files(accept,multiple,fn){
  let input=document.createElement('input');Object.assign(input,{type:'file',accept,multiple})
  input.onchange=async()=>{try{if(input.files.length)await fn([...input.files])}catch(e){alert('Не удалось загрузить файл. '+e.message)}}

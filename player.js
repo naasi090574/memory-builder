@@ -25,6 +25,7 @@ function pulse(face,correct){
  })
 }
 function halt(){
+ clearTimeout(captionTimer)
  epoch++
  clearPresses()
  for(let a of tracks)a.pause()
@@ -59,7 +60,7 @@ function reveal(el,type){
  if(type==='4')animate(f,{translate:['-18cqw 45cqw','-12cqw 10cqw','0'],scale:[.25,1.1,1]},900)
 }
 function finish(){
- phase='done';badge.textContent='Молодец! ✦'
+ phase='done';showCaption('done')
  if(g.fx)for(let o of list('final')){
  let el=nodes.get(o.id);reveal(el,'1')
  if(g.twinkle)animate(el.firstChild,{filter:['brightness(1)','brightness(1.6) drop-shadow(0 0 1cqw gold)','brightness(1)']},1300,Infinity)
@@ -75,7 +76,7 @@ function finish(){
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function demo(){
  let run=++epoch
- phase='show';pos=0;badge.style.top='87%';badge.textContent='Запоминай • '+(index+1)+' / '+g.rounds.length
+ phase='show';pos=0;showCaption('show')
  for(let o of list('start'))nodes.get(o.id).style.display='none'
  await sleep(350)
  for(let key of g.rounds[index].seq){
@@ -85,21 +86,21 @@ async function demo(){
  await sleep(g.ms+g.pause)
  }
  if(run!==epoch)return
- phase='answer';badge.textContent='Твой ход • 0 / '+g.rounds[index].seq.length
+ phase='answer';showCaption('answer')
 }
 async function answer(o,el){
  if(phase!=='answer')return
  let r=g.rounds[index],ok=r.seq[pos]===o.id
  tone(ok?1:2)
  pulse(el.firstChild,ok)
- if(!ok){badge.textContent='Попробуй ещё • '+pos+' / '+r.seq.length;return}
- badge.textContent='Твой ход • '+(++pos)+' / '+r.seq.length
+ if(!ok){showCaption('retry');return}
+ pos++;showCaption('answer')
  if(pos<r.seq.length)return
  phase='settling'
  const run=epoch
  await Promise.all(Array.from(presses.values(),state=>state.done))
  if(run!==epoch)return
- phase='reward';badge.textContent='Отлично!';jump()
+ phase='reward';showCaption('reward');jump()
  if(r.reward){tone(3);reveal(nodes.get(r.reward),g.items.find(i=>i.id===r.reward).effect)}
  await sleep(1250)
  if(run!==epoch)return
@@ -130,12 +131,12 @@ function setup(el,o){
  }
  }
 }
-function begin(){badge.style.display='block';tone(5);demo()}
+function begin(){tone(5);demo()}
 function play(){
  halt();playing=true;phase='idle';index=0;nodes.clear();document.body.classList.add('play');draw();soundIcon()
  badge=document.createElement('div');badge.className='badge';scene.append(badge)
  if(!list('start').length){badge.textContent='▶ Начать';badge.style.pointerEvents='auto';badge.onclick=()=>{if(phase==='idle')begin()}}
- else badge.style.display='none'
+ else badge.hidden=true
 }
 function exitPreview(){
  halt();playing=false;document.body.classList.remove('play');$('#exit').remove();render()
@@ -152,6 +153,7 @@ async function init(){
  try{
  g=await rpc('read',{k:gameKey})
  if(!g){scene.textContent='Игра снята с публикации';return}
+ await prepareFonts()
  document.title=g.name;muted=g.mute;play()
  }catch{scene.textContent='Не удалось открыть игру. Проверьте ссылку и подключение.'}
  return

@@ -28,3 +28,13 @@ body.play{display:grid;place-items:center;width:100vw;height:100dvh;background:t
 .multi svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .multi button:is(:nth-of-type(4),:nth-of-type(7),:nth-of-type(9),:last-child){margin-left:5px;box-shadow:-3px 0 white,-4px 0 #e1e2eb}
 @media(max-width:670px){#tools .multi button{padding:3px}.multi svg{width:17px;height:17px}}
+.captionPanel>select{width:100%;margin-top:5px;font-weight:600}
+.captionPanel input[type=text]{width:75%}
+.captionPanel input[type=color]{padding:2px;width:50px;height:30px}
+.captionPanel .row label{min-width:0;margin:3px 0}
+.captionPanel .row label input{width:55%}
+.caption{position:absolute;transform:translate(-50%,-50%);z-index:9999;pointer-events:none;user-select:none;text-align:center}
+.caption>span:first-child,.caption>span img{position:absolute;inset:0;width:100%;height:100%;border-radius:8cqw;pointer-events:none}
+.caption>span img{border-radius:0}
+.caption>span:last-child{position:absolute;inset:0;display:grid;align-content:center;line-height:1.15;overflow-wrap:anywhere;white-space:pre-wrap;paint-order:stroke fill;pointer-events:none}
+.captionSample{outline:2px dashed #7146e5;outline-offset:2px;cursor:move;touch-action:none;pointer-events:auto}

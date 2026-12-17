@@ -10,6 +10,7 @@ const garlandPalettes={
 }
 const garlandModes={steady:'Постоянное свечение',soft:'Плавное мерцание',run:'Бегущие огоньки',alternate:'Поочерёдно по цветам'}
 const pausedGarlands=new Set()
+let strandSerial=0
 function fitGarland(o){
  o.designWidth=o.w
  o.r=(Math.abs(o.bend)+o.bulb*1.95+4)/o.w
@@ -64,7 +65,7 @@ function garlandSvg(o){
  const count=fit(Math.round(o.bulbs),2,80)
  const hues=(Object.hasOwn(garlandPalettes,o.palette)?garlandPalettes[o.palette]:garlandPalettes.holiday)[1]
  const mode=Object.hasOwn(garlandModes,o.mode)?o.mode:'steady'
- const uid='strand'+id()
+ const uid='strand'+(++strandSerial)+'-'
  const wire='M0 '+top+' Q'+w/2+' '+(top+2*bend)+' '+w+' '+top
  // Sample arc length once per draw. No layout reads or per-frame JS.
  const points=[{x:0,y:top,d:0}]

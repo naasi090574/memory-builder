@@ -8,6 +8,7 @@ function captionData(key){
  const legacy=!g.captionVersion
  return {
   enabled:true,text:captionNames[key],counter:true,ms:0,x:480,y:legacy?486:492,
+  keepRatio:false,offsetX:0,offsetY:0,horizontal:'center',vertical:'center',
   w:legacy?216:270,h:legacy?36:46,font:'Segoe UI',size:legacy?17:24,weight:legacy?'600':'700',
   color:legacy?'#403552':'#ffffff',spacing:0,stroke:0,outline:'#24253d',
   shadow:legacy?0:4,shade:'#18283e',back:legacy?'color':'none',fill:'#ffffff',transparency:0,
@@ -35,6 +36,21 @@ function prepareFonts(){
   if(font?.src)return loadTypeface(token,font.src).catch(()=>console.warn('Шрифт не загружен',token))
  }))
 }
+// Older drafts contain the original PNG but no dimensions. Read its IHDR only on demand.
+function pngRatio(c){
+ const src=g.captionImages?.[c.image]
+ if(!src?.startsWith('data:image/png;base64,iVBORw0KGgo'))return c.w/c.h
+ const bytes=Uint8Array.from(atob(src.split(',')[1].slice(0,32)),ch=>ch.charCodeAt(0))
+ if(bytes.length<24)return c.w/c.h
+ const header=new DataView(bytes.buffer)
+ return header.getUint32(16)/header.getUint32(20)
+}
+function captionDimensions(c,w,h,axis,ratio){
+ if(c.back!=='image'||!c.keepRatio)return {w:fit(w,1,960),h:fit(h,1,540)}
+ ratio??=pngRatio(c)
+ const width=fit(axis==='h'?h*ratio:w,Math.max(1,ratio),Math.min(960,540*ratio))
+ return {w:width,h:width/ratio}
+}
 function captionUpload(font){
  const key=captionKey,game=g
  files(font?'.ttf,.otf,.woff,.woff2':'.png',false,async ([file])=>{
@@ -57,7 +73,11 @@ function captionUpload(font){
    change(()=>{
     g.captionImages??={}
     g.captionImages[token]=src
-    setCaption(key,{image:token,back:'image'})
+    const c=captionData(key),ratio=im.naturalWidth/im.naturalHeight
+    const available=2*Math.min(c.y,540-c.y)
+    const width=available>=40?Math.min(c.w,available*ratio):c.w
+    const image={image:token,back:'image',keepRatio:true}
+    setCaption(key,{...image,...captionDimensions(image,width,c.h,'w',ratio)})
     const used=new Set(Object.values(g.captions).map(v=>v.image))
     for(const k of Object.keys(g.captionImages))if(!used.has(k))delete g.captionImages[k]
    })
@@ -73,12 +93,14 @@ function drawCaption(el,c,count){
  if(c.back==='image'){
   const src=g.captionImages?.[c.image]
   if(typeof src==='string'&&src.startsWith('data:image/png;base64,')){
-   const img=new Image();img.src=src;back.append(img)
+   const img=new Image();img.src=src;img.style.objectFit=c.keepRatio?'contain':'fill';back.append(img)
   }
  }
  const family=Object.hasOwn(captionFonts,c.font)||/^font-[a-f0-9-]+$/.test(c.font)?c.font:'Arial'
  text.textContent=[c.text,c.counter&&count].filter(Boolean).join(' • ')
  Object.assign(text.style,{
+  textAlign:c.horizontal,alignContent:c.vertical,
+  transform:'translate('+captionSize(c.offsetX)+','+captionSize(c.offsetY)+')',
   fontFamily:'"'+family+'", sans-serif',color:c.color,fontWeight:c.weight,fontSize:captionSize(c.size),
   letterSpacing:captionSize(c.spacing),webkitTextStroke:captionSize(c.stroke)+' '+c.outline,
   textShadow:c.shadow?'0 '+captionSize(c.shadow/2)+' '+captionSize(c.shadow)+' '+c.shade:'none'
@@ -117,26 +139,45 @@ function previewCaption(){
  sample.title='Перетащите надпись'
  const count=key==='show'?'1 / '+g.rounds.length:['answer','retry'].includes(key)?'0 / '+g.rounds[0].seq.length:''
  drawCaption(sample,c,count)
+ for(const [sx,sy] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
+  const handle=document.createElement('b')
+  handle.className='captionGrip'
+  handle.title='Изменить размер подложки'
+  handle.dataset.sx=sx;handle.dataset.sy=sy
+  Object.assign(handle.style,{left:sx<0?'0':'100%',top:sy<0?'0':'100%',cursor:sx===sy?'nwse-resize':'nesw-resize'})
+  sample.insertBefore(handle,sample.lastChild)
+ }
  scene.append(sample)
  sample.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0)return
   e.preventDefault();e.stopPropagation()
   const scale=960/scene.getBoundingClientRect().width
-  let x=c.x,y=c.y
+  const grip=e.target.closest('.captionGrip'),ratio=grip&&c.keepRatio?pngRatio(c):null
+  let x=c.x,y=c.y,w=c.w,h=c.h
   sample.setPointerCapture(e.pointerId)
   sample.onpointermove=v=>{
+   if(grip){
+    const dx=2*(v.clientX-e.clientX)*scale*Number(grip.dataset.sx)
+    const dy=2*(v.clientY-e.clientY)*scale*Number(grip.dataset.sy)
+    const width=ratio?c.w+(dx*ratio+dy)*ratio/(ratio*ratio+1):c.w+dx
+    const size=captionDimensions(c,Math.round(width),Math.round(c.h+dy),'w',ratio)
+    w=size.w;h=size.h
+    sample.style.width=w/9.6+'%';sample.style.height=h/5.4+'%'
+    return
+   }
    x=fit(Math.round(c.x+(v.clientX-e.clientX)*scale),0,960)
    y=fit(Math.round(c.y+(v.clientY-e.clientY)*scale),0,540)
    sample.style.left=x/9.6+'%';sample.style.top=y/5.4+'%'
   }
   sample.onlostpointercapture=()=>{
    sample.onpointermove=null
-   if(x!==c.x||y!==c.y)change(()=>setCaption(key,{x,y}))
+   if(w!==c.w||h!==c.h)change(()=>setCaption(key,{w,h}))
+   else if(x!==c.x||y!==c.y)change(()=>setCaption(key,{x,y}))
   }
  }
 }
 function applyCaptionStyle(){
- const {text,enabled,counter,ms,x,y,...style}=captionData(captionKey)
+ const {text,enabled,counter,ms,...style}=captionData(captionKey)
  change(()=>{for(const key of Object.keys(captionNames))setCaption(key,style)})
 }
 function captionPanel(){
@@ -144,8 +185,21 @@ function captionPanel(){
  const fonts={...captionFonts}
  for(const [key,font] of Object.entries(g.captionFonts||{}))fonts[key]=font.name
  const options=entries=>Object.entries(entries).map(([v,n])=>'<option value="'+esc(v)+'"'+(captionKey===v?' selected':'')+'>'+esc(n)+'</option>').join('')
- const setting=(name,key,opts,min,max)=>field(name,c,key,opts,min,max,()=>setCaption(captionKey,{[key]:c[key]}))
- const numeric=(name,key,min,max)=>setting(name,key,null,min,max)
+ const setting=(name,key,opts,min,max)=>field(name,c,key,opts,min,max,()=>{
+  const patch={[key]:c[key]}
+  if(key==='keepRatio'||(key==='back'&&c.back==='image'&&c.keepRatio)){
+   Object.assign(patch,captionDimensions(c,c.w,c.h,key))
+  }
+  setCaption(captionKey,patch)
+ })
+ const numeric=(name,key,min,max)=>{
+  if(key!=='w'&&key!=='h')return setting(name,key,null,min,max)
+  const idx=fields.push(el=>change(()=>{
+   const next={...c,[key]:fit(+el.value,min,max)}
+   setCaption(captionKey,captionDimensions(next,next.w,next.h,key))
+  }))-1
+  return '<label>'+name+'<input type="number" step="any" min="'+min+'" max="'+max+'" data-f="'+idx+'" aria-label="'+name+'" value="'+Math.round(c[key]*100)/100+'"></label>'
+ }
  const input=(name,key,type='color')=>'<label>'+name+'<input aria-label="'+name+'" type="'+type+'" data-caption="'+key+'" value="'+esc(c[key])+'"></label>'
  const backgrounds={none:'Без подложки',color:'Цвет'}
  if(c.image)backgrounds.image='Свой PNG'
@@ -154,7 +208,13 @@ function captionPanel(){
  (['show','answer','retry'].includes(captionKey)?setting('Счётчик','counter'):'')+
  numeric('Показ, мс','ms',0,600000)+'<small>0 — до смены сообщения. Перетащите надпись на сцене.</small>'+
  row(numeric('X','x',0,960),numeric('Y','y',0,540))+
- row(numeric('Ширина','w',12,960),numeric('Высота','h',10,540))+
+ row(numeric('Ширина','w',1,960),numeric('Высота','h',1,540))+
+ (c.back==='image'?setting('Сохранять пропорции','keepRatio'):'')+
+ '<small>Тяните за угол рамки, чтобы изменить размер.</small>'+
+ '<h3>Положение текста</h3>'+
+ setting('По горизонтали','horizontal',{left:'Слева',center:'По центру',right:'Справа'})+
+ setting('По вертикали','vertical',{start:'Сверху',center:'По центру',end:'Снизу'})+
+ numeric('Смещение по X','offsetX',-960,960)+numeric('Смещение по Y','offsetY',-540,540)+
  '<h3>Оформление текста</h3>'+setting('Шрифт','font',fonts)+row(btn('＋ Загрузить шрифт',()=>captionUpload(true)))+
  numeric('Размер шрифта','size',6,240)+setting('Жирность','weight',{300:'Тонкий',400:'Обычный',500:'Средний',600:'Полужирный',700:'Жирный',900:'Сверхжирный'})+
  input('Цвет текста','color')+numeric('Межбуквенный интервал','spacing',-10,50)+
@@ -164,8 +224,8 @@ function captionPanel(){
  (c.back==='color'?input('Цвет подложки','fill'):'')+
  (c.back!=='none'?numeric('Прозрачность, %','transparency',0,100):'')+
  row(btn('＋ Загрузить PNG',()=>captionUpload(false)))+
- row(btn('Применить стиль ко всем',applyCaptionStyle,'active'))+
- '<small>Сохранятся тексты, позиции, таймеры и настройки видимости.</small></div>'
+ row(btn('Применить оформление ко всем надписям',applyCaptionStyle,'active'))+
+ '<small>Копируются также размеры и положение. Тексты, счётчики, таймеры и видимость сохраняются.</small></div>'
 }
 
 function editCaptionInput(el){

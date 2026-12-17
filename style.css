@@ -38,3 +38,4 @@ body.play{display:grid;place-items:center;width:100vw;height:100dvh;background:t
 .caption>span img{border-radius:0}
 .caption>span:last-child{position:absolute;inset:0;display:grid;align-content:center;line-height:1.15;overflow-wrap:anywhere;white-space:pre-wrap;paint-order:stroke fill;pointer-events:none}
 .captionSample{outline:2px dashed #7146e5;outline-offset:2px;cursor:move;touch-action:none;pointer-events:auto}
+.captionGrip{position:absolute;transform:translate(-50%,-50%);width:14px;height:14px;background:white;border:2px solid #7146e5;border-radius:4px;touch-action:none;z-index:1}

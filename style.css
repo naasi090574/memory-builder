@@ -60,3 +60,30 @@ aside h3{overflow-wrap:anywhere}
 @keyframes strandSoft{0%,100%{opacity:.18}50%{opacity:1}}
 @keyframes strandRun{0%,100%{opacity:1}22%,85%{opacity:.04}}
 @keyframes strandAlternate{0%,100%{opacity:1}18%,82%{opacity:.06}}
+
+#modal:has(>.shelfBar){width:min(96vw,167dvh,1560px);aspect-ratio:16/9;max-width:96vw;max-height:96dvh;padding:20px;container-type:inline-size}
+#modal[open]:has(>.shelfBar){display:flex;flex-direction:column}
+#modal:has(>.shelfBar)>button{position:absolute;right:18px;top:15px}
+.shelfBar,.folders,.shelfDialog[open]{display:flex;gap:6px;flex-wrap:wrap}
+.shelfBar{margin-bottom:14px}
+.shelfBody{display:grid;grid-template-columns:18% 1fr;gap:16px;min-height:0;flex:1}
+.folders,.shelfDialog[open]{flex-direction:column;flex-wrap:nowrap;overflow:auto}
+.folders button,.shelfDialog button{text-align:left;overflow-wrap:anywhere;flex-shrink:0}
+.folders button{border-color:transparent}
+.shelfDialog{width:min(310px,94vw);padding:14px;overflow-wrap:anywhere}
+.shelfDialog h3{margin:0 40px 10px 0}
+.shelfDialog button:first-child{position:absolute;right:10px;top:10px}
+.shelfGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;overflow:auto;align-content:start;padding:5px}
+.shelfGrid .gameCard{position:relative;border-radius:14px;box-shadow:0 2px 6px #28205112;border:1px solid #e4e3ef;overflow:hidden}
+.shelfGrid .gameCard:has(:checked){outline:2px solid #7454ed}
+.shelfGrid strong,.shelfGrid small{display:block;margin:8px 40px 8px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;letter-spacing:0}
+.shelfGrid small{font-size:12px;margin-right:6px;white-space:normal}
+.shelfGrid input{position:absolute;left:6px;top:6px;width:19px;height:19px;accent-color:#6747df;cursor:pointer}
+.dots{position:absolute;right:6px;bottom:16px;padding:6px}
+.mini{display:block;width:100%;aspect-ratio:16/9;position:relative;overflow:hidden;background:#eff0fa;padding:0;border:0;border-radius:0;container-type:inline-size}
+.mini>img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+.miniControl{font-size:1.75cqw;color:white;background:#7153de;border-radius:3cqw}
+@container(max-width:1130px){.shelfGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:720px){.shelfGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.shelfBody{grid-template-columns:26% 1fr;gap:5px}}
+@media(max-width:760px),(max-height:480px){#modal:has(>.shelfBar){width:96vw;height:94dvh;padding:10px}.shelfBar{max-height:24dvh;overflow:auto}.shelfBody{min-height:150px}}
+@container(max-width:500px){.shelfGrid{grid-template-columns:1fr}.shelfBody{grid-template-columns:32% 1fr}}

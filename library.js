@@ -96,11 +96,17 @@ async function flush(d,report=()=>{}){
  const task=(async()=>{
   while(d.dirty){
    const revision=d.revision,expected=d.version||null
-   const snapshot=structuredClone({game:d.game,time:d.time,live:d.live})
+   let metadata,parts_=[]
+   if(d.id===catalogId)metadata={folders:d.folders,locations:d.locations}
+   else{
+   const snapshot=structuredClone({game:d.game,time:d.time,live:d.live,cover:d.cover})
    const bundle=await pack(snapshot.game,notify)
    await uploadPack(bundle,notify)
-   const contents_=await encrypt({manifest:bundle.manifest,secret:d.secret,time:snapshot.time,live:snapshot.live},'cloud/'+d.id+'/'+revision)
-   const ok=await rpc('sync',{token:owner.token,k:d.id,expected,revision,contents_,parts_:bundle.manifest.blocks})
+   parts_=bundle.manifest.blocks
+   metadata={manifest:bundle.manifest,secret:d.secret,time:snapshot.time,live:snapshot.live,cover:snapshot.cover}
+   }
+   const contents_=await encrypt(metadata,'cloud/'+d.id+'/'+revision)
+   const ok=await rpc('sync',{token:owner.token,k:d.id,expected,revision,contents_,parts_})
    if(!ok){d.conflict=true;throw Error(conflictMessage)}
    d.version=revision
    if(d.revision===revision)d.dirty=false
@@ -161,7 +167,7 @@ function download(name,data){
 function exportGame(d){
  download(d.game.name+'.memory',{format:'memory-builder/1',game:d.game})
 }
-function importGame(){
+function importGame(add=create){
  files('.json',false,async([file])=>{
   const parsed=JSON.parse(await file.text(),(key,val)=>{
    if(['__proto__','prototype','constructor'].includes(key))throw Error('Недопустимый формат файла.')
@@ -172,7 +178,7 @@ function importGame(){
     !game.items.every(o=>Object.hasOwn(kinds,o.type)&&typeof o.id==='string'&&[o.x,o.y,o.w,o.r,o.a,o.angle].every(Number.isFinite))||
     !game.rounds.every(r=>Array.isArray(r.seq)&&r.seq.length>=2&&r.seq.length<=10&&r.seq.every(k=>game.items.some(o=>o.id===k&&o.type==='card'))))
     throw Error('Выберите файл игры «Запоминай-ка».')
-  create(game)
+  add(game)
  })
 }
 function meter(parent){
@@ -192,7 +198,7 @@ function loginPanel(){
   const buttons=modal.querySelectorAll('button')
   buttons.forEach(b=>b.disabled=true)
   modal.oncancel=e=>e.preventDefault()
-  try{await unlock(code,register);await library(false)}
+  try{await unlock(code,register);folderView=null;cloudView=true;await library(false)}
   finally{modal.oncancel=null;buttons.forEach(b=>b.disabled=false)}
  }
  action('Войти',()=>login(input.value,false),modal,'primary')
@@ -206,44 +212,193 @@ function loginPanel(){
   action('Ключ сохранён · войти',()=>login(code,true),modal,'primary')
  })
 }
+﻿// Reserved per-owner draft for the encrypted folder index. No public release.
+const catalogId='00000000-0000-4000-8000-000000000001'
+let cloudView=true,folderView=null
+function shelfDialog(title){
+ const box=document.createElement('dialog')
+ box.className='shelfDialog'
+ box.innerHTML='<button style="float:right">✕</button><h3>'+esc(title)+'</h3>'
+ box.firstChild.onclick=()=>box.close()
+ box.onclose=()=>box.remove()
+ modal.append(box);box.showModal()
+ return box
+}
+async function coverImage(file){
+ const img=new Image()
+ img.src=await read(file);await img.decode()
+ const canvas=document.createElement('canvas')
+ canvas.width=640;canvas.height=360
+ const scale=Math.max(640/img.width,360/img.height)
+ const w=img.width*scale,h=img.height*scale
+ canvas.getContext('2d').drawImage(img,(640-w)/2,(360-h)/2,w,h)
+ return canvas.toDataURL('image/webp',.86)
+}
+function miniature(node,game){
+ const visible=game.items.filter(o=>o.type==='card').sort((a,b)=>(a.order||0)-(b.order||0)).slice(0,game.count)
+ node.replaceChildren()
+ for(const o of game.items){
+  if(o.editorHidden||o.type==='card'&&!visible.includes(o))continue
+  const layer=document.createElement('span'),face=document.createElement('span')
+  layer.style.position='absolute';face.className='face'
+  if(o.type==='card'&&o.base==='0')face.classList.add('tile')
+  if(valid(o.src)){
+   const img=new Image();img.src=o.src;face.append(img)
+  }else if(Object.hasOwn(controls,o.type)){
+   face.classList.add('miniControl');face.textContent=controls[o.type]
+  }else if(o.type==='garland')face.innerHTML=garlandSvg(o)
+  else continue
+  layer.append(face);place(layer,o);node.append(layer)
+ }
+}
 async function library(refresh=true){
  const docs=await transaction('getAll')
  show('Мои игры')
+ const bar=document.createElement('div')
+ bar.className='shelfBar';modal.append(bar)
+ const cloud=!!owner&&cloudView
  if(owner){
-  modal.insertAdjacentHTML('beforeend','<small>Облако · '+owner.who.slice(0,6)+'</small> ')
+  for(const [label,value] of [['Облако · '+owner.who.slice(0,6),true],['На этом устройстве',false]])
+   action(label,()=>{cloudView=value;folderView=null;return library(false)},bar,cloud===value?'active':'')
   action('Выйти',async()=>{
    await Promise.all([...drafts.values()].filter(d=>d.dirty).map(d=>flush(d)))
    await localQueue;location.reload()
-  })
-  if(refresh)try{await refreshDrafts()}catch{modal.insertAdjacentHTML('beforeend','<p>Облако недоступно. Показаны сохранённые на устройстве копии.</p>')}
- }else action('Войти в облако',loginPanel)
- action('Импорт игры',importGame)
- const tools=document.createElement('div');tools.className='row';modal.append(tools)
+  },bar)
+  if(refresh)try{await refreshDrafts()}catch{bar.append('Облако недоступно')}
+ }else action('Войти в облако',loginPanel,bar)
+ if(!bar.isConnected)return
+ action('Импорт игры',()=>importGame(newGame),bar)
+ function newGame(game){
+  const next={game,id:id(),secret:id(),live:false,cloud}
+  use(next);save()
+  if(folderView)return assign([next],folderView,false)
+ }
  action('＋ Новая игра',()=>{
   const game=fresh()
   game.name='Новая игра'
   game.items=game.items.filter(o=>o.type==='card'||Object.hasOwn(controls,o.type))
   game.rounds=[{seq:game.rounds[0].seq,reward:''}]
   game.rain='0'
-  create(game)
- },tools,'primary')
- action('＋ Лесная прогулка',()=>create(fresh()),tools)
- function entry(d){
-  const div=document.createElement('div');modal.append(div)
+  return newGame(game)
+ },bar,'primary')
+ action('＋ Лесная прогулка',()=>newGame(fresh()),bar)
+ const empty={folders:[],locations:{}}
+ const catalog=cloud?drafts.get(catalogId)||{...empty,id:catalogId,cloud:true}:JSON.parse(localStorage.memoryFolders||'null')||empty
+ const {folders,locations}=catalog
+ const games=(cloud?[...drafts.values()].filter(d=>d.id!==catalogId):docs.map(d=>!doc.cloud&&doc.id===d.id?doc:d)).sort((a,b)=>b.time-a.time)
+ const active=folders.find(f=>f.id===folderView)
+ if(folderView&&!active)folderView=null
+ async function commit(redraw=true){
+  if(cloud){
+   await persist(catalog)
+   try{await flush(catalog)}catch(e){alert(catalog.conflict?'Папки изменены на другом устройстве. Проверьте версии перед синхронизацией.':'Папки сохранены на устройстве. Синхронизация ожидает подключения.')}
+  }else localStorage.memoryFolders=JSON.stringify(catalog)
+  if(redraw)await library(false)
+ }
+ function assign(items,target,redraw=true){
+  for(const d of items)if(target)locations[d.id]=target;else delete locations[d.id]
+  return commit(redraw)
+ }
+ function move(items){
+  const box=shelfDialog('Переместить в папку · '+items.length)
+  for(const f of [{id:'',name:'Без папки'},...folders])
+   action(f.name,()=>{box.close();return assign(items,f.id)},box)
+ }
+ function nameFolder(f){
+  const name=prompt('Название папки',f?.name||'')?.trim()
+  if(!name)return
+  if(folders.some(other=>other!==f&&other.name===name))throw Error('Такая папка уже есть.')
+  if(f)f.name=name
+  else folders.push({id:id(),name})
+  return commit()
+ }
+ const body=document.createElement('div')
+ body.className='shelfBody'
+ body.innerHTML='<div class="folders"></div><div class="shelfGrid"></div>'
+ modal.append(body)
+ const side=body.firstChild,grid=body.lastChild,selected=new Set()
+ const bulk=document.createElement('button')
+ bulk.hidden=true;bulk.onclick=()=>move([...selected]);bar.append(bulk)
+ for(const f of [{id:null,name:'Все игры'},{id:'',name:'Без папки'},...folders]){
+  const count=games.filter(d=>f.id===null||(locations[d.id]||'')===f.id).length
+  action(f.name+'  ·  '+count,()=>{folderView=f.id;return library(false)},side,folderView===f.id?'active':'')
+ }
+ action('＋ Создать папку',()=>nameFolder(),side)
+ if(active){
+  action('Переименовать папку',()=>nameFolder(active),side)
+  action('Удалить папку',()=>{
+   if(!confirm('Удалить папку «'+active.name+'»? Игры перейдут в «Без папки».'))return
+   folders.splice(folders.indexOf(active),1)
+   for(const key in locations)if(locations[key]===active.id)delete locations[key]
+   folderView='';return commit()
+  },side,'danger')
+ }
+ if(catalog.conflict)action('Загрузить папки из облака',async()=>{
+  if(!confirm('Заменить местные изменения папок облачной версией? Игры сохранятся.'))return
+  const row=await rpc('draft',{token:owner.token,k:catalogId})
+  const data=await decrypt(row.contents,'cloud/'+catalogId+'/'+row.version)
+  const restored={...data,id:catalogId,cloud:true,version:row.version}
+  await backup(restored);drafts.set(catalogId,restored);folderView=null;await library(false)
+ },side)
+ else if(catalog.dirty)action('Синхронизировать папки',()=>commit(),side)
+ const previews=[]
+ for(const d of games){
+  if(folderView!==null&&(locations[d.id]||'')!==folderView)continue
   const name=d.game?.name??d.manifest.game.name
   const linked=!d.cloud&&drafts.has(d.id)
   const original=!d.cloud&&localStorage.getItem('memory-copy-'+d.id)
-  div.innerHTML='<h3>'+esc(name)+(original?' • местный оригинал':d.live?' • опубликована':'')+(d.dirty?' • не синхронизирована':'')+'</h3><div class="row"></div>'
-  const row=div.lastChild
-  action('Редактировать',async()=>use(await materialize(d)),row)
+  const div=document.createElement('div');div.className='gameCard'
+  div.innerHTML='<button class="mini"></button><input type="checkbox"><button class="dots" aria-label="Меню игры">•••</button><strong></strong><small></small>'
+  grid.append(div)
+  const [preview,check,menu,title,status]=div.children
+  title.textContent=title.title=name
+  status.textContent=(original?'Местный оригинал':d.live?'Опубликована':'Черновик')+(d.dirty?' · Не синхронизирована':'')
+  if(d.live&&!original)status.style.color='#13765c'
+  check.ariaLabel='Выбрать '+name
+  check.onchange=()=>{
+   if(check.checked)selected.add(d);else selected.delete(d)
+   bulk.hidden=!selected.size;bulk.textContent='Переместить ('+selected.size+')'
+  }
+  preview.ariaLabel='Редактировать '+name
+  preview.onclick=async()=>{try{use(await materialize(d))}catch(e){alert(e.message)}}
+  if(d.cover){const img=new Image();img.src=d.cover;preview.append(img)}
+  else if(d.game)miniature(preview,d.game)
+  else previews.push(async()=>{
+   if(!preview.isConnected)return
+   try{
+    const m=d.manifest,needed=new Set(m.game.items.map(o=>o.src?.mbAsset))
+    const assets=m.assets.map((a,i)=>needed.has(i)?a:null)
+    const keys=new Set(assets.flatMap(a=>a?.parts||[]))
+    const blocks=m.blocks.filter(k=>keys.has(k)),sizes=m.sizes.filter((_,i)=>keys.has(m.blocks[i]))
+    miniature(preview,await hydrate({...m,assets,blocks,sizes},d.id,owner.token))
+   }catch{preview.textContent='Миниатюра недоступна'}
+  })
+  menu.onclick=()=>{
+   const row=shelfDialog(name)
+   async function update(edit){
+    if(d.cloud&&drafts.get(d.id)!==d||!d.cloud&&doc.id===d.id&&!doc.cloud&&doc!==d)throw Error('Откройте библиотеку заново.')
+    await materialize(d);edit()
+    await persist(d);row.close();await library(false)
+   }
+   action('Переименовать',()=>{
+    const value=prompt('Название игры',name)?.trim()
+    if(value)return update(()=>{d.game.name=value;if(d===doc)$('#title').value=value})
+   },row)
+   action('Переместить в папку',()=>{row.close();move([d])},row)
+   action(d.cover?'Заменить обложку':'Загрузить обложку',()=>files('image/*',false,async([file])=>{
+    const cover=await coverImage(file)
+    if(row.isConnected)await update(()=>d.cover=cover)
+   }),row)
+   if(d.cover)action('Удалить обложку',()=>update(()=>delete d.cover),row)
+  action('Редактировать',async()=>{const ready=await materialize(d);row.close();use(ready)},row)
   action('Дублировать',async()=>{
    const game=structuredClone((await materialize(d)).game)
-   game.name+=' — копия';create(game)
+   game.name+=' — копия';row.close();return newGame(game)
   },row)
   action('Экспорт',async()=>exportGame(await materialize(d)),row)
-  const report=meter(div)
+  const report=meter(row)
   if(owner&&!d.cloud&&!linked)action('Скопировать в облако',async()=>{
-   await transfer(d,report);await library(false)
+   await transfer(d,report);cloudView=true;folderView=null;await library(false)
   },row,'active')
   if(d.conflict&&d.dirty)action('Сохранить изменения отдельной игрой',async()=>{
    const copy={game:structuredClone(d.game),id:id(),secret:id(),live:false,cloud:true,time:Date.now()}
@@ -251,25 +406,22 @@ async function library(refresh=true){
    await persist(copy);await flush(copy,report)
    drafts.delete(d.id)
    await localOp(deviceDB,'delete',d.id)
-   use(copy);await library()
+   row.close();use(copy);await library()
   },row)
-  else if(d.cloud&&d.dirty)action('Синхронизировать',async()=>{await flush(d,report);await library(false)},row)
+  else if(d.cloud&&d.dirty)action('Синхронизировать',async()=>{await flush(d,report);row.close();await library(false)},row)
   if(!linked)action('Удалить',async()=>{
    if(!confirm(original?'Удалить только местный оригинал? Облачная копия и ссылка сохранятся.':'Удалить игру'+(d.live?' и снять с публикации':'')+'?'))return
-   await erase(d)
+   await erase(d);row.close()
    if(doc.id===d.id&&!!doc.cloud===!!d.cloud){
     const other=docs.find(v=>v.id!==d.id)
     if(other)use(other);else create(fresh())
    }
    await library(false)
   },row,'danger')
+  }
  }
- if(owner){
-  modal.insertAdjacentHTML('beforeend','<h3>Облако</h3><small>Новые игры сохраняются в облаке и на устройстве. Для переноса выберите «Скопировать в облако» ниже. Оригинал останется на устройстве.</small>')
-  for(const d of [...drafts.values()].sort((a,b)=>b.time-a.time))entry(d)
- }
- modal.insertAdjacentHTML('beforeend','<h3>На этом устройстве</h3>')
- for(const d of docs.sort((a,b)=>b.time-a.time))entry(d)
+ if(!grid.children.length)grid.append('Здесь пока нет игр')
+ parallel(previews,run=>run(),2)
 }
 $('#library').onclick=()=>library().catch(e=>alert(e.message))
 window.addEventListener('online',()=>{

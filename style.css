@@ -87,3 +87,5 @@ aside h3{overflow-wrap:anywhere}
 @container(max-width:720px){.shelfGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.shelfBody{grid-template-columns:26% 1fr;gap:5px}}
 @media(max-width:760px),(max-height:480px){#modal:has(>.shelfBar){width:96vw;height:94dvh;padding:10px}.shelfBar{max-height:24dvh;overflow:auto}.shelfBody{min-height:150px}}
 @container(max-width:500px){.shelfGrid{grid-template-columns:1fr}.shelfBody{grid-template-columns:32% 1fr}}
+
+.rotationTools{display:flex;align-items:center;gap:6px}.rotationTools label{flex:1;margin:0}.rotationTools button{padding:7px}

@@ -47,6 +47,9 @@ document.onkeydown=e=>{
 function place(el,o){
  Object.assign(el.style,{left:(o.x-o.w/2)/9.6+'%',top:(o.y-o.w*o.r/2)/5.4+'%',width:o.w/9.6+'%',height:o.w*o.r/5.4+'%',transform:'rotate('+o.angle+'deg)'})
  el.firstChild.style.opacity=o.a/100
+ // Keep reflection local to the artwork, independent of rotation and face animations.
+ const image=el.firstChild.firstElementChild
+ if(image?.tagName==='IMG')image.style.transform=reflection(o)
 }
 function draw(){
  scene.replaceChildren()
@@ -224,7 +227,7 @@ function thumbs(arr){
  return '<div class="grid">'+arr.map(o=>{
   const name=esc(objectTitle(o))
   const caption=(o.type==='card'||o.type==='reward')?'<span title="'+name+'">'+name+'</span>':''
-  const image=valid(o.src)?'<img title="'+name+'" alt="'+(caption?'':name)+'" src="'+esc(o.src)+'">':controls[o.type]
+  const image=valid(o.src)?'<img style="transform:'+reflection(o)+'" title="'+name+'" alt="'+(caption?'':name)+'" src="'+esc(o.src)+'">':controls[o.type]
   return btn(image+caption,e=>choose(o,e),selection.includes(o.id)?'active':'')
  }).join('')+'</div>'
 }
@@ -328,10 +331,24 @@ function replaySetting(){
  const state={enabled:replayAllowed()}
  return field('Разрешить повтор',state,'enabled',null,0,1,()=>g.replay=state.enabled)
 }
+function reflection(o){
+ return (o.flipX?'scaleX(-1) ':'')+(o.flipY?'scaleY(-1)':'')
+}
+function rotationTools(o){
+ const angle=field('Поворот, °',o,'angle',null,-360,360)
+ if(!valid(o.src))return angle
+ function toggle(key,label,rotation){
+  const index=actions.push(()=>change(()=>{o[key]=!o[key]}))-1
+  return '<button data-act="'+index+'" title="'+label+'" aria-label="'+label+'" aria-pressed="'+!!o[key]+'" class="'+(o[key]?'active':'')+'">'+
+   '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" style="display:block;transform:rotate('+rotation+'deg)">'+
+   '<path d="M12 1V23" stroke-dasharray="3 2"/><path d="M8 4V20H2Z" fill="currentColor"/><path d="M16 4V20H22Z"/></svg></button>'
+ }
+ return '<div class="rotationTools">'+angle+toggle('flipX','Отразить по горизонтали',0)+toggle('flipY','Отразить по вертикали',90)+'</div>'
+}
 function properties(o){
  let t=o.type
  if(t==='garland')return garlandProperties(o)
- return group(0,'Свойства','<h3>'+esc(objectTitle(o))+'</h3>'+(t==='bg'?backgroundTools(o):'')+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,t==='bg'?Math.max(2400,o.w):2400)+field('Поворот, °',o,'angle',null,-360,360)+field('Непрозрачность, %',o,'a',null,0,100)+
+ return group(0,'Свойства','<h3>'+esc(objectTitle(o))+'</h3>'+(t==='bg'?backgroundTools(o):'')+row(field('X',o,'x',null,0,960),field('Y',o,'y',null,0,540))+field('Ширина',o,'w',null,10,t==='bg'?Math.max(2400,o.w):2400)+rotationTools(o)+field('Непрозрачность, %',o,'a',null,0,100)+
  (t==='hero'?field('Анимация',o,'effect',['Нет','Покачивание','Прыжок при успехе']):t==='reward'?field('Появление',o,'effect',['Сразу','Плавно','Увеличение','Блеск','Перелёт']):t==='card'?field('Подложка',o,'base',['Светлая','Прозрачная','Своя'])+row(btn('Загрузить подложку',()=>upload(t,o,true)),btn('Для всех',()=>change(()=>list(t).forEach(c=>Object.assign(c,{base:o.base,back:o.back}))))):'')+
  (t==='repeat'?replaySetting()+'<small>'+(replayAllowed()?'Кнопка видна во время ответа, в том числе после ошибки.':'Повтор отключён. В игре кнопка скрыта.')+'</small>':'')+
  row(btn('Заменить изображение',()=>upload(t,o)),btn('Готово',()=>{sel=null;render()})))
@@ -344,7 +361,7 @@ function arrange(){
 function optionContent(o){
  if(!o)return '<span>Без награды</span>'
  const name=esc(layerTitle(o))
- return (valid(o.src)?'<img alt="" src="'+esc(o.src)+'">':'')+'<span title="'+name+'">'+name+'</span>'
+ return (valid(o.src)?'<img style="transform:'+reflection(o)+'" alt="" src="'+esc(o.src)+'">':'')+'<span title="'+name+'">'+name+'</span>'
 }
 let activePicker
 function closePicker(){
